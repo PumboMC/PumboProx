@@ -13,8 +13,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use common::{Log, Shown, module};
+use common::{Log, Shown, message, module};
 use pumbo_core::engine::EngineRef;
+use pumbo_protocol::types::WriteExt;
+use pumbo_protocol::{Direction, PacketKind, Phase, ProtocolVersion};
 use pumbo_prox::config::Config;
 use pumbo_prox::detect::{self, Timing};
 use pumbo_prox::server::{Proxy, Runtime};
@@ -435,4 +437,117 @@ fn file(tag: &str, text: &str) -> std::path::PathBuf {
     let path = dir.join("pumboprox.yml");
     std::fs::write(&path, text).unwrap();
     path
+}
+
+// ------------------------------------------- a network of 26.2 and 26.3
+
+const NO_SERVER: &str = "No server is available right now.";
+
+/// `old` on 26.2 and `new` on 26.3, both found by their status answers,
+/// tried in that order; the proxy takes players.
+async fn network() -> (Arc<Proxy>, SocketAddr, [(Arc<Log>, Arc<Shown>); 2]) {
+    let (old, old_log, old_shown) = of(776).await;
+    let (new, new_log, new_shown) = of(777).await;
+    let cfg = config(&[("old", old, ""), ("new", new, "")], "");
+    let (proxy, addr) = serving(&cfg, timing()).await;
+    let want = [
+        ("new".to_string(), Some(777)),
+        ("old".to_string(), Some(776)),
+    ];
+    assert_eq!(protocols(&proxy), want);
+    (proxy, addr, [(old_log, old_shown), (new_log, new_shown)])
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_26_3_client_never_lands_on_the_26_2_server() {
+    let (proxy, addr, [(old, _), (new, _)]) = network().await;
+    for n in 0..3 {
+        let name = format!("New{n}");
+        let p = Player::join(addr, module(777), JoinOptions::new(&name))
+            .await
+            .unwrap();
+        assert_eq!(p.logins[0].dimension, "minecraft:overworld", "{name}");
+        p.close().await;
+    }
+    let p = Player::join(addr, module(776), JoinOptions::new("Old"))
+        .await
+        .unwrap();
+    assert_eq!(p.logins[0].dimension, "minecraft:overworld");
+    p.close().await;
+    assert_eq!(*old.logins.lock().unwrap(), [776]);
+    assert_eq!(*new.logins.lock().unwrap(), [777, 777, 777]);
+    proxy.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_26_3_client_waits_in_the_pumbox_while_its_server_is_down() {
+    let (proxy, addr, [(old, _), (_, new)]) = network().await;
+    new.up.store(false, Ordering::SeqCst);
+    let mut p = Player::join(addr, module(777), JoinOptions::new("Waiter"))
+        .await
+        .unwrap();
+    assert_eq!(p.logins[0].dimension, "pumbo:virtual");
+    assert!(message(&mut p, NO_SERVER).await, "{:?}", p.messages);
+    assert!(p.disconnect.is_none(), "{:?}", p.disconnect);
+    assert!(!old.logins.lock().unwrap().contains(&777));
+    p.close().await;
+    proxy.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_no_found_server_takes_is_refused_with_the_version_text() {
+    let (old, _, _) = of(776).await;
+    let (proxy, addr) = serving(&config(&[("old", old, "")], ""), timing()).await;
+    let err = match Player::join(addr, module(777), JoinOptions::new("Newer")).await {
+        Err(e) => e.to_string(),
+        Ok(p) => panic!("Newer joined: {:?}", p.logins),
+    };
+    assert!(err.starts_with("refused:"), "{err}");
+    assert!(
+        err.contains("no server for Minecraft 26.3. Please join with 26.2."),
+        "{err}"
+    );
+    proxy.stop();
+}
+
+/// The first player after a start, on a server that shows neither its
+/// version nor its engine: Pumpkin is assumed, so the empty trail of
+/// Pumpkin's bug reaches the client repaired.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_player_after_a_restart_gets_the_repair() {
+    let trail = pumbo_data::tables(ProtocolVersion::V777)
+        .unwrap()
+        .registry("particle_type")
+        .unwrap()
+        .id("trail")
+        .unwrap();
+    let mut empty = Vec::new();
+    empty.put_varint(i32::try_from(trail).unwrap());
+    empty.put_bool(false);
+    empty.put_bool(false);
+    [10.5, 64.5, -3.5].iter().for_each(|v| empty.put_f64(*v));
+    (0..6).for_each(|_| empty.put_f32(0.0));
+    empty.put_varint(1);
+    empty.put_varint(0);
+    let id = module(777)
+        .packet_id(
+            Phase::Play,
+            Direction::Clientbound,
+            PacketKind::LevelParticles,
+        )
+        .unwrap();
+    let (lobby, log, _) = common::backend_as(Shown {
+        play: vec![(id, empty)],
+        ..Shown::default()
+    })
+    .await;
+    let (proxy, addr) = serving(&config(&[("lobby", lobby, "")], ""), timing()).await;
+    assert_eq!(pings(&log), [-1]);
+    let fixed = || proxy.metrics.fixed_trails.load(Ordering::Relaxed);
+    let mut p = Player::join(addr, module(777), JoinOptions::new("First"))
+        .await
+        .unwrap();
+    assert!(p.pump(WAIT, |_| fixed() == 1).await.unwrap(), "no repair");
+    p.close().await;
+    proxy.stop();
 }
