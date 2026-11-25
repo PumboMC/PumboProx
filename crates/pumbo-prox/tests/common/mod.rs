@@ -24,7 +24,7 @@ use pumbo_protocol::packets::common::{ClientboundCustomPayload, KeepAlive};
 use pumbo_protocol::packets::configuration::FinishConfiguration;
 use pumbo_protocol::packets::login::{LoginAcknowledged, LoginFinished, LoginStart};
 use pumbo_protocol::packets::play::{ChatCommand, Login};
-use pumbo_protocol::packets::status::Intention;
+use pumbo_protocol::packets::status::{Intention, StatusResponse};
 use pumbo_protocol::packets::{self, Ctx, Packet};
 use pumbo_protocol::types::{Reader, WriteExt};
 use pumbo_protocol::{Direction, PacketKind, Phase};
@@ -32,7 +32,7 @@ use pumbo_protocol::{ProtocolVersion, VersionModule};
 use pumbo_prox::conn::Conn;
 use pumbo_prox::world::{LANDING_Y, MAP_RED, MAP_WHITE};
 use pumbo_testclient::Player;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
@@ -438,25 +438,102 @@ pub struct Log {
     pub commands: Mutex<Vec<String>>,
     /// The protocol of each login's handshake.
     pub logins: Mutex<Vec<i32>>,
+    /// The protocol of each status handshake.
+    pub pings: Mutex<Vec<i32>>,
+    /// Connections taken.
+    pub accepts: AtomicUsize,
+}
+
+/// What a scripted backend is: `backend()` is `Shown::default()`.
+#[derive(Debug)]
+pub struct Shown {
+    /// Its version: it answers status pings with it and refuses logins of
+    /// another one. `None`: any version, no status answer.
+    pub protocol: Option<i32>,
+    /// Answers a ping in the asker's protocol when that is `protocol - 1`.
+    pub mirrors: bool,
+    pub brand: &'static str,
+    /// `false`: it closes every connection at once.
+    pub up: AtomicBool,
+    /// It takes a status connection and never answers.
+    pub mute: bool,
+    /// Frames it sends after its play `login`: packet id, payload.
+    pub play: Vec<(i32, Vec<u8>)>,
+}
+
+impl Default for Shown {
+    fn default() -> Self {
+        Self {
+            protocol: None,
+            mirrors: false,
+            brand: "backend",
+            up: AtomicBool::new(true),
+            mute: false,
+            play: Vec::new(),
+        }
+    }
 }
 
 /// A backend of any protocol (from the handshake): login, configuration,
 /// play `login`, keep-alives every second; records commands.
 pub async fn backend() -> (SocketAddr, Arc<Log>) {
+    let (addr, log, _) = backend_as(Shown::default()).await;
+    (addr, log)
+}
+
+/// [`backend`] as `shown` describes it.
+pub async fn backend_as(shown: Shown) -> (SocketAddr, Arc<Log>, Arc<Shown>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let log = Arc::new(Log::default());
-    let l = log.clone();
+    let shown = Arc::new(shown);
+    let (l, s) = (log.clone(), shown.clone());
     tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
-            let log = l.clone();
+            l.accepts.fetch_add(1, Ordering::SeqCst);
+            if !s.up.load(Ordering::SeqCst) {
+                drop(stream);
+                continue;
+            }
+            let (log, shown) = (l.clone(), s.clone());
             tokio::spawn(async move {
-                let _ = serve(stream, &log).await;
+                let _ = serve(stream, &log, &shown).await;
             });
         }
     });
-    (addr, log)
+    (addr, log, shown)
+}
+
+/// A status connection: the answer `shown` gives, or none.
+async fn status(mut c: Conn, asked: i32, shown: &Shown) -> Result<(), String> {
+    let e = |e: pumbo_prox::conn::ConnError| e.to_string();
+    let Some(own) = shown.protocol else {
+        return Ok(());
+    };
+    if shown.mute {
+        // Until the other end gives up.
+        loop {
+            c.read_frame().await.map_err(e)?;
+        }
+    }
+    c.read_frame().await.map_err(e)?;
+    let protocol = if shown.mirrors && asked == own - 1 {
+        asked
+    } else {
+        own
+    };
+    let json = format!(
+        r#"{{"version":{{"name":"test","protocol":{protocol}}},"players":{{"max":20,"online":0}},"description":{{"text":"test"}}}}"#
+    );
+    // Status packets have the same ids in every version.
+    cb_send(
+        &mut c,
+        &*module(777),
+        Phase::Status,
+        &StatusResponse { json },
+    );
+    c.flush().await.map_err(e)
 }
 
 fn cb_send<P: Packet>(c: &mut Conn, m: &dyn VersionModule, phase: Phase, p: &P) {
@@ -469,7 +546,7 @@ fn sb_decode<P: Packet>(m: &dyn VersionModule, payload: &[u8]) -> P {
     packets::decode(payload, &Ctx::new(m, Direction::Serverbound)).unwrap()
 }
 
-async fn serve(stream: TcpStream, log: &Log) -> Result<(), String> {
+async fn serve(stream: TcpStream, log: &Log, shown: &Shown) -> Result<(), String> {
     let e = |e: pumbo_prox::conn::ConnError| e.to_string();
     let mut c = Conn::new(
         Box::pin(stream),
@@ -478,7 +555,14 @@ async fn serve(stream: TcpStream, log: &Log) -> Result<(), String> {
     );
     let (f, _) = c.read_frame().await.map_err(e)?;
     let hs: Intention = sb_decode(&*module(777), &f.payload);
+    if hs.intent == Intention::STATUS {
+        log.pings.lock().unwrap().push(hs.protocol);
+        return status(c, hs.protocol, shown).await;
+    }
     log.logins.lock().unwrap().push(hs.protocol);
+    if shown.protocol.is_some_and(|p| p != hs.protocol) {
+        return Err(format!("a login of protocol {}", hs.protocol));
+    }
     let m = module(hs.protocol);
     let m = &*m;
     let (f, _) = c.read_frame().await.map_err(e)?;
@@ -502,7 +586,7 @@ async fn serve(stream: TcpStream, log: &Log) -> Result<(), String> {
     let _: LoginAcknowledged = sb_decode(m, &f.payload);
     let cfg = Phase::Configuration;
     let mut brand = Vec::new();
-    brand.put_string("backend", 64).unwrap();
+    brand.put_string(shown.brand, 64).unwrap();
     cb_send(
         &mut c,
         m,
@@ -550,6 +634,9 @@ async fn serve(stream: TcpStream, log: &Log) -> Result<(), String> {
             enforces_secure_chat: false,
         },
     );
+    for (id, payload) in &shown.play {
+        c.queue(*id, payload).unwrap();
+    }
     c.flush().await.map_err(e)?;
     log.joins.fetch_add(1, Ordering::SeqCst);
     let mut tick = tokio::time::interval(Duration::from_secs(1));
