@@ -10,6 +10,7 @@ mod common;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use common::{Log, Shown, module};
@@ -229,4 +230,209 @@ fn detection_never_names_the_bridge() {
     ] {
         assert!(!file.contains("crate::bridge"));
     }
+}
+
+/// A proxy that takes players, with the detector started.
+async fn serving(cfg: &str, timing: Timing) -> (Arc<Proxy>, SocketAddr) {
+    let (proxy, addr) = common::start_proxy(cfg).await;
+    detect::start_with(&proxy, timing).await;
+    (proxy, addr)
+}
+
+/// Waits until `log` took more than `n` connections, at most [`WAIT`].
+async fn accepted_more(log: &Log, n: usize) {
+    tokio::time::timeout(WAIT, async {
+        while log.accepts.load(Ordering::SeqCst) <= n {
+            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("no ping came");
+}
+
+/// One more round of pings, and the one before it handled: rounds run one
+/// after another, so once the next round reached the server the last one
+/// is in the facts and the runtime.
+async fn next_round(proxy: &Proxy, log: &Log) {
+    let n = log.accepts.load(Ordering::SeqCst);
+    proxy.detect.wake();
+    accepted_more(log, n).await;
+}
+
+/// A server that runs several versions confirms the version it is asked
+/// with, so its entry stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_confirms_its_entry_keeps_it() {
+    let (lobby, log, _) = common::backend_as(Shown {
+        protocol: Some(776),
+        mirrors: true,
+        ..Shown::default()
+    })
+    .await;
+    let proxy = proxy(&[("lobby", lobby, ", protocol: 775")], "");
+    detect::start_with(&proxy, timing()).await;
+    assert_eq!(protocols(&proxy), [("lobby".to_string(), Some(775))]);
+    assert_eq!(pings(&log), [775]);
+    proxy.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_does_not_answer_changes_nothing() {
+    let (lobby, log) = common::backend().await;
+    let (down, _, _) = common::backend_as(Shown {
+        up: AtomicBool::new(false),
+        ..Shown::default()
+    })
+    .await;
+    let cfg = config(&[("lobby", lobby, ""), ("down", down, "")], "");
+    let (proxy, addr) = serving(&cfg, timing()).await;
+    let want = [("down".to_string(), None), ("lobby".to_string(), None)];
+    assert_eq!(protocols(&proxy), want);
+    for (protocol, name) in [(776, "Older"), (777, "Newer")] {
+        let p = Player::join(addr, module(protocol), JoinOptions::new(name))
+            .await
+            .unwrap();
+        assert_eq!(p.logins[0].dimension, "minecraft:overworld", "{name}");
+        p.close().await;
+    }
+    assert_eq!(*log.logins.lock().unwrap(), [776, 777]);
+    proxy.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_found_later_gets_its_protocol() {
+    let (lobby, log, shown) = common::backend_as(Shown {
+        protocol: Some(776),
+        up: AtomicBool::new(false),
+        ..Shown::default()
+    })
+    .await;
+    let proxy = proxy(&[("lobby", lobby, "")], "");
+    let timing = Timing {
+        wake_gap: Duration::ZERO,
+        ..timing()
+    };
+    detect::start_with(&proxy, timing).await;
+    assert_eq!(protocols(&proxy), [("lobby".to_string(), None)]);
+    assert_eq!(log.accepts.load(Ordering::SeqCst), 1);
+    shown.up.store(true, Ordering::SeqCst);
+    proxy.detect.wake();
+    runtime_until(&proxy, |rt| {
+        rt.backends[0].protocol.map(|p| p.0) == Some(776)
+    })
+    .await;
+    proxy.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_stops_answering_keeps_its_protocol() {
+    let (lobby, log, shown) = of(776).await;
+    let proxy = proxy(&[("lobby", lobby, "")], "");
+    let timing = Timing {
+        wake_gap: Duration::ZERO,
+        ..timing()
+    };
+    detect::start_with(&proxy, timing).await;
+    let rt = proxy.runtime();
+    assert_eq!(protocols(&proxy), [("lobby".to_string(), Some(776))]);
+    shown.up.store(false, Ordering::SeqCst);
+    next_round(&proxy, &log).await;
+    next_round(&proxy, &log).await;
+    assert!(Arc::ptr_eq(&rt, &proxy.runtime()));
+    // Silent now: no answer to compare with.
+    assert_eq!(proxy.detect.last_answer(&rt, "lobby"), None);
+    proxy.stop();
+}
+
+/// The answer to the old entry's question does not count for the new
+/// entry: a server that confirmed 775 is unknown under `auto` until it
+/// answers that question.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_changed_entry_does_not_reuse_the_old_answer() {
+    let (lobby, log, shown) = common::backend_as(Shown {
+        protocol: Some(776),
+        mirrors: true,
+        ..Shown::default()
+    })
+    .await;
+    let servers = |rest| config(&[("lobby", lobby, rest)], "");
+    let path = file("entry", &servers(", protocol: 775"));
+    let proxy = Proxy::new(
+        Config::parse(&servers(", protocol: 775")).unwrap(),
+        Some(path.clone()),
+    )
+    .unwrap();
+    let timing = Timing {
+        wake_gap: Duration::ZERO,
+        ..timing()
+    };
+    detect::start_with(&proxy, timing).await;
+    assert_eq!(protocols(&proxy), [("lobby".to_string(), Some(775))]);
+    shown.up.store(false, Ordering::SeqCst);
+    std::fs::write(&path, servers("")).unwrap();
+    let n = log.accepts.load(Ordering::SeqCst);
+    proxy.reload().unwrap();
+    accepted_more(&log, n).await;
+    next_round(&proxy, &log).await;
+    assert_eq!(protocols(&proxy), [("lobby".to_string(), None)]);
+    shown.up.store(true, Ordering::SeqCst);
+    proxy.detect.wake();
+    runtime_until(&proxy, |rt| {
+        rt.backends[0].protocol.map(|p| p.0) == Some(776)
+    })
+    .await;
+    assert_eq!(pings(&log).last(), Some(&-1));
+    proxy.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn protocol_any_and_ping_false_ask_nobody() {
+    let (any, any_log, _) = of(777).await;
+    let proxy = self::proxy(&[("any", any, ", protocol: any")], "");
+    detect::start_with(&proxy, timing()).await;
+    proxy.stop();
+    let (off, off_log, _) = of(777).await;
+    let quiet = self::proxy(&[("off", off, "")], "detection:\n  ping: false\n");
+    detect::start_with(&quiet, timing()).await;
+    quiet.stop();
+    assert_eq!((pings(&any_log), pings(&off_log)), (vec![], vec![]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reload_asks_the_new_server() {
+    let (lobby, _, _) = of(777).await;
+    let (games, games_log, _) = of(776).await;
+    let one = config(&[("lobby", lobby, "")], "");
+    let path = file("reload", &one);
+    let (proxy, _) = common::start_proxy_at(&one, Some(path.clone())).await;
+    let timing = Timing {
+        wake_gap: Duration::ZERO,
+        ..timing()
+    };
+    detect::start_with(&proxy, timing).await;
+    std::fs::write(
+        &path,
+        config(&[("lobby", lobby, ""), ("games", games, "")], ""),
+    )
+    .unwrap();
+    proxy.reload().unwrap();
+    runtime_until(&proxy, |rt| {
+        rt.backends
+            .iter()
+            .any(|b| b.name == "games" && b.protocol.map(|p| p.0) == Some(776))
+    })
+    .await;
+    assert_eq!(pings(&games_log), [-1]);
+    proxy.stop();
+}
+
+/// The config file in a fresh directory of this test.
+fn file(tag: &str, text: &str) -> std::path::PathBuf {
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("prox-detection-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("pumboprox.yml");
+    std::fs::write(&path, text).unwrap();
+    path
 }
