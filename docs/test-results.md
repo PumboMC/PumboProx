@@ -157,3 +157,31 @@ Start and memory without players as in "Version tables on first use", but polled
 - Start, 60 runs of each build in random order: median 58.6 ms before and 59.6 ms after (fastest 35.2 and 37.3 ms). In runs with a fixed order the second start of each pair of runs was slower whichever build it was (median 57.5 ms first, 65.7 ms second), so the order is random.
 - `phys_footprint`, six runs of each build in turns: 4,040 and 4,064 KB without players (runs 4,000 to 4,208 and 4,032 to 4,128 KB), 6.1 MB after a status request of one version and 20 MB after eleven in both. A status request builds no translation tables; the handshake of a login does.
 - Size of `target/release/pumboprox` with default features: 33,789,856 bytes before and 33,813,024 after (+23,168 bytes, +0.07%).
+
+## Server detection
+
+The proxy asks the servers of `servers:` for their version with a status ping at start, after `reload` and once a minute, and the start waits up to 1 s for the first answers. Release builds of 2026-11-10, aarch64-apple-darwin, Mac16,8, macOS 27, on mains power, on a loaded machine (load average with each measurement). Before is the commit before detection, after the one that documents it.
+
+### Start and memory without players
+
+`pumboprox run` in a fresh folder with plugins, the bridge and managed servers off, listening on 127.0.0.1. Start: process start to the first accepted connection, polled every 2 ms. Memory: `phys_footprint` 5 s after the start. Five rounds per case, the order of the two builds random in each round.
+
+| case | start before, median (runs) | after | memory before | after |
+|---|---|---|---|---|
+| no servers | 63.1 ms (45.0 to 538.7) | 76.2 ms (40.7 to 745.1) | 4,000 to 4,160 KB | 4,016 to 4,097 KB |
+| two loopback servers that answer | 68.1 ms (38.3 to 111.6) | 79.1 ms (61.4 to 109.3) | 4,016 to 4,080 KB | 5,920 to 6,080 KB |
+| two closed loopback ports | 53.3 ms (43.8 to 73.4) | 71.0 ms (46.0 to 96.9) | 3,968 to 4,080 KB | 6,032 to 6,288 KB |
+| one address that drops packets (192.0.2.1) | 76.2 ms (68.1 to 92.1) | 1,055.7 ms (1,047.5 to 1,074.0) | 4,032 to 4,128 KB | 6,096 to 6,193 KB |
+
+Load average 13.0 to 4.9 over the first three cases (falling during the runs) and 3.7 to 4.2 for the last. The first round of the case without servers was slow for both builds (539 and 745 ms, a cold start); the other runs of both builds lie between 40 and 116 ms. The medians with servers are 11 and 18 ms later, but the case without servers, where no ping is sent at all, is 13 ms later too: the differences are within the spread of five runs at this load, not a cost of the ping. An address that drops packets costs the start the 1 s it waits for the first answers, as intended.
+
+In these runs the build with detection held about 2 MB more without players when servers were configured: the ping read the newest version's tables to write its frames. The ping now writes and reads its three packets, which have the same layout and id in every version, without version tables. Measured again, two loopback servers that answer, 5 s after the start: 3,968 KB before and 4,048 KB after (load average 8.1 and 7.7), the same as without servers.
+
+### Binary size
+
+Size of `target/release/pumboprox` from `cargo build --release --locked -p pumbo-prox`.
+
+| build | before | after | change |
+|---|---|---|---|
+| default features | 33,813,344 | 33,983,744 | +0.50% |
+| `--no-default-features` | 33,198,656 | 33,385,776 | +0.56% |
