@@ -31,7 +31,8 @@ login:
 # Servers you run yourself: replace {} with them, for example
 # { lobby: { address: "127.0.0.1:25566" } }. Addresses outside private networks
 # (and Tailscale) are refused unless the server has allow-public: true:
-# forwarding is not encrypted.
+# forwarding is not encrypted. The proxy finds a server's version and software
+# itself (protocol and engine, both auto).
 servers: {}
 
 # Servers the proxy downloads and runs itself: /prox download, /prox servers.

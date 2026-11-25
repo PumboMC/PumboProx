@@ -71,7 +71,7 @@ versions:
 | `clients` | `all` | `all`, or a list of releases (`"26.3"`) and ranges (`"1.21.4-26.3"`). A release lets in every release with the same protocol: `"1.21.7"` lets in 1.21.8 too. A release this build does not know is left out with a warning (an error in `check-config`), and a range is cut to the releases it knows. Write a single release in quotes: a bare `26.3` is a number. `pumboprox version` lists the releases this build knows | reload |
 | `unsupported-message` | empty | Disconnect text for any other version; `{versions}`: the listed versions. Empty: `Unsupported Minecraft version. Use <the listed versions>.`, or for a newer client `This server supports Minecraft up to <the newest listed release>.` | reload |
 
-When the network has servers, a version none of them takes (every server has a `protocol`, and the proxy cannot translate the client to any of them) is refused before the login too, with `messages.no-server-for-version`. A network without servers lets every listed version into the Pumbox. The default `status.motd` names the versions of this release: set your own when you list fewer.
+When the network has servers, a version none of them takes (the proxy knows the version of every server, and cannot translate the client to any of them) is refused before the login too, with `messages.no-server-for-version`. A network without servers lets every listed version into the Pumbox. The default `status.motd` names the versions of this release: set your own when you list fewer.
 
 ## login
 
@@ -108,23 +108,41 @@ Servers you run yourself, by name. Names that differ only in letter case are ref
 
 ```yaml
 servers:
-  lobby: { address: "127.0.0.1:25566", protocol: 777 }
+  lobby: { address: "127.0.0.1:25566" }
   survival:
     address: "10.0.0.5:25566"
-    protocol: 777
-    signed-chat-cancel: kick
+    engine: paper
+    protocol: "26.3"
 ```
 
 | Key | Default | Description | Applies |
 | --- | --- | --- | --- |
 | `address` | required | `host:port`; IPv6 in brackets (`[::1]:25566`). It has to be on loopback, a private network (`10.x`, `172.16-31.x`, `192.168.x`, IPv6 `fd..`) or a tunnel (Tailscale `100.64.x`): forwarding answers are signed, not encrypted, so someone on the way could read one and join as that player. A host name (a Docker container, for example) is resolved at start and on `reload`, and every address it gives must be private; a name that does not resolve yet is only a warning | reload |
-| `protocol` | not set | The server's protocol number (`777` is 26.3). With it the proxy can translate older clients for this server; without it a client joins with its own version unchanged. When every server has a `protocol`, a client version none of them takes is refused at the login | reload |
-| `chat-session-forwarding` | `true` | Pass the client's chat session to the server. `false`: the server treats all chat as unsigned | reload |
-| `signed-chat-cancel` | `drop` | What happens when a plugin cancels a signed chat message on this server. `drop`: the message is dropped and the player stays. `kick`: the player is disconnected with `messages.signed-chat-blocked`. Vanilla and Paper reject every later signed message after a dropped one until the player reconnects; Pumpkin does not check | reload |
+| `engine` | `auto` | The server's software: `pumpkin`, `paper`, `vanilla` or `generic`. With `auto` the proxy recognises Pumpkin, Paper and vanilla by the brand the server sends; an entry wins over what the server shows, with a warning when they differ. A fork of Paper and a server whose plugins change its brand are not recognised: give them `engine: paper`. A server the proxy cannot recognise is treated as Pumpkin, or as `generic` when its version is older than 26.2 | reload |
+| `protocol` | `auto` | `auto`: the proxy asks the server for its version (see [`detection`](#detection)). A protocol number (`777`) or a release (`"26.3"`): used until the server answers something else this build knows; then the answer wins, with a warning. `any`: the server takes several client versions itself, every client joins it with its own version and the proxy never asks. Until a server with `auto` answers it is treated like `any`. With the version known the proxy can translate older clients for the server, and a client version no server takes is refused at the login | reload |
+| `chat-session-forwarding` | depends on the engine: `true` for every engine today | Pass the client's chat session to the server. `false`: the server treats all chat as unsigned | reload |
+| `signed-chat-cancel` | depends on the engine: `drop` on Pumpkin, `kick` on Paper, vanilla and `generic` | What happens when a plugin cancels a signed chat message on this server. `drop`: the message is dropped and the player stays. `kick`: the player is disconnected with `messages.signed-chat-blocked`. Vanilla and Paper reject every later signed message after a dropped one until the player reconnects; Pumpkin does not check | reload |
 | `allow-public` | `false` | Accept an `address` outside private networks anyway. Use it only when the connection is protected some other way | reload |
 | `allow-transfers` | `false` | Pass the server's `transfer` packets on to the client. Without it a transfer to another server of the network becomes a normal switch and any other transfer is dropped. Such a server also uses the player's own cookies in configuration and play, which go with a transfer; a cookie it asks for while the player logs in to it comes back empty, as the client is past its own login then. Any other server gets cookies the proxy keeps for it alone during the session | reload |
 
 Servers of [`managed-servers`](#managed-servers) join this list on their own; a server here wins over one of the proxy with the same name.
+
+## detection
+
+How the proxy finds out what its servers are.
+
+```yaml
+detection:
+  ping: true            # ask every server for its version
+```
+
+| Key | Default | Description | Applies |
+| --- | --- | --- | --- |
+| `ping` | `true` | Ask every server of `servers:` whose `protocol` is not `any` for its version with a status ping | reload |
+
+The proxy opens one short status connection to every server of `servers:`: at start, after `reload` and once a minute. At start it waits up to 1 s for the first answers before it takes players, so a server that does not answer makes the start that much longer. Servers the proxy runs itself are not asked. `check-config` does not ask.
+
+A server that limits connections per address may count these: set `ping: false`, and give every server its `protocol`.
 
 ## routing
 

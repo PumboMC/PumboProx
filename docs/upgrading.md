@@ -41,13 +41,17 @@ An older release may refuse a newer config. 0.2.5-beta refuses any file with `co
 - The translation provider that sent players to an external translation service is gone. Its entry in `translation.chain` and its section are skipped with a warning; `migrate-config` removes them.
 - An empty `translation.chain` lets no player in; the start, `reload` and `check-config` warn about it.
 - A top-level `multiversion:` or `passthrough:` section is an unknown key now, so `check-config` fails on it: translation providers have no sections of their own (their settings are keys of `translation`). Remove it.
+- The proxy now connects to every server of `servers:` once a minute to ask its version, and at start waits up to 1 s for the answers. Behind a firewall or a connection limit, set `detection.ping: false`.
+- A server without `protocol` no longer takes every client version once it answered. If it handles several versions itself (Pumpkin 0.1.0-dev does), set `protocol: any`.
+- A wrong `protocol` entry is overridden by the server's answer, with a warning: fix the entry.
+- On Paper and vanilla servers, and on servers older than 26.2, a cancelled signed message now disconnects the player (`signed-chat-cancel: kick`) instead of breaking their chat. Set `signed-chat-cancel: drop` to go back. A fork of Paper needs `engine: paper` to get this.
 
 ## Moving a network to PumboProx
 
 From another proxy, the servers stay as they are. Per server:
 
 1. Turn on modern forwarding with the secret from PumboProx's `forwarding.secret`, as in [Servers behind the proxy](running.md#servers-behind-the-proxy). A server that used another forwarding method needs this switch, or it refuses the players.
-2. Add it to `servers:` with its address, and its `protocol` if it runs 26.3.
+2. Add it to `servers:` with its address; the proxy finds its version itself.
 
 Then in `pumboprox.yml`:
 

@@ -36,7 +36,7 @@ server-ip=127.0.0.1
 
 `online-mode=false` is right here: the proxy checks the players, and the server trusts the forwarded data. If players without a premium account join (with `login.online-mode: per-player` or `false`), also set `enforce-secure-profile=false`, or they cannot chat there. The proxy says so in the log when it finds a server that enforces it.
 
-In `pumboprox.yml`, give the server its protocol number only when it runs 26.3 (`protocol: 777`). On another version, leave `protocol` out: players then join it with their own client version, and only clients of that version get in.
+In `pumboprox.yml`, leave `protocol` out: the proxy asks the server for its version. Only clients of that version, and older clients when the server runs 26.3, get in. A server that takes several versions itself needs `protocol: any`.
 
 ### Vanilla
 

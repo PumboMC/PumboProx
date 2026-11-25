@@ -49,6 +49,9 @@ All notable changes to PumboProx, one section per release. The format follows [K
 - When the proxy stops with servers it runs, it logs how long a container has to wait for it (`stop_grace_period`, 60 s with the default `managed-servers.stop-timeout-secs`). The Docker image declares `STOPSIGNAL SIGTERM`, and the Docker example in the docs uses `--init --stop-timeout 60`.
 - Release archives and the Docker image (in `/usr/share/doc/pumboprox/`) carry NOTICE, the license texts of the code ported into the version translation and `THIRD-PARTY-LICENSES.txt` with the licenses of every library in the program.
 - `cargo build -p pumbo-prox --no-default-features` builds the proxy without its optional modules, today only version translation: `translation.chain` defaults to `[passthrough]`, and a config that names `multiversion` does not start. Release builds have every module.
+- The proxy asks its servers for their Minecraft version at start, on reload and once a minute, so a server no longer needs `protocol`; the start waits up to 1 s for the answers. `detection.ping: false` turns it off.
+- `servers.<name>.engine` names a server's software; with the default `auto` the proxy recognises Pumpkin, Paper and vanilla servers.
+- `servers.<name>.protocol` also takes a release (`"26.2"`), `auto` and `any`.
 - New pages: [Running it](docs/running.md) (Paper and vanilla servers, systemd, Windows, Docker Compose, stopping, backups), [Upgrading](docs/upgrading.md) (new releases, config versions, going back, moving a network), the [plugin reference](docs/plugins.md) and the [bridge protocol](docs/bridge-protocol.md).
 
 ### Changed
@@ -72,6 +75,11 @@ All notable changes to PumboProx, one section per release. The format follows [K
 - A `logging.level` that is not a level stops the start (and `reload` keeps the old config) instead of running at `info`; `warning` is read as `warn`, and `info,pumbo_host=debug` still works. Replies to console commands go to stderr directly instead of through the log, so they show at every level and are plain text with `format: json`.
 - The file written on the first start shows the bridge, status, limits and logging settings with their defaults as comments, and has the `bridge` section written out.
 - A top-level section named after a translation provider (`multiversion:`, `passthrough:`) is an unknown key: providers have no sections of their own.
+- A server without `protocol` takes only clients of its own version, and older clients translated, once it answered the proxy; before, every client was sent to it. Use `protocol: any` for a server that takes several versions itself.
+- When a server's answer contradicts its `protocol` entry, the proxy uses the answer and warns.
+- `signed-chat-cancel` defaults to `kick` on Paper and vanilla servers and on servers older than 26.2 that do not show Pumpkin's brand; it stays `drop` on Pumpkin and on newer servers the proxy cannot recognise. An entry in the config still wins.
+- Plugins see the version the proxy found in `server-info.protocol` and get the server list again when it changes.
+- An empty `chat-session-forwarding` or `signed-chat-cancel` (`~`) means the engine's value; it was an error.
 
 ### Removed
 

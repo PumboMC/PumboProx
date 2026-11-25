@@ -109,7 +109,8 @@ login:
 # Servers you run yourself: replace {} with them, for example
 # { lobby: { address: "127.0.0.1:25566" } }. Addresses outside private networks
 # (and Tailscale) are refused unless the server has allow-public: true:
-# forwarding is not encrypted.
+# forwarding is not encrypted. The proxy finds a server's version and software
+# itself (protocol and engine, both auto).
 servers: {}
 
 # Servers the proxy downloads and runs itself: /prox download, /prox servers.
@@ -184,7 +185,7 @@ Servers you run yourself go into `servers:`:
 
 ```yaml
 servers:
-  lobby: { address: "127.0.0.1:25566", protocol: 777 }
+  lobby: { address: "127.0.0.1:25566" }
 ```
 
 A server cannot send players to another address with a `transfer` (the `/transfer` command): one to another server of the network becomes a normal switch, any other is dropped. Add `allow-transfers: true` to a server to let its transfers through.
