@@ -46,7 +46,7 @@ Ported functions, by file (the source in brackets):
 - `src/chunk.rs`: `pot_sherds` (ViaBackwards `BlockPacketRewriter26_3`),
   `text_as_json` (ViaBackwards `BlockPacketRewriter1_21_5`), `beds`
   (ViaBackwards `BlockItemPacketRewriter26_2`).
-- `src/item.rs`: `consume_effects` (ViaBackwards
+- `src/item/`: `consume_effects` (ViaBackwards
   `BlockItemPacketRewriter26_3`, ViaVersion `ConsumeEffect.EFFECT_TYPES26_3`),
   `profile` (ViaBackwards `BlockItemPacketRewriter1_21_9`), `component`
   (layouts from ViaVersion `StructuredDataKey`, `Protocol26_2To26_3`,
@@ -67,7 +67,7 @@ Ported functions, by file (the source in brackets):
 Not ported yet: the per-step registry data conversions for biomes, dimension
 types and other registries (ViaBackwards `RegistryDataRewriter*`, see
 `CUSTOM_ENTRIES` in `src/config.rs`) and whole recipes for 1.21 clients
-(ViaBackwards `RecipeStorage`, see `recipes_known` in `src/item.rs`).
+(ViaBackwards `RecipeStorage`, see `recipes_known` in `src/item/packets.rs`).
 
 Data
 ----
