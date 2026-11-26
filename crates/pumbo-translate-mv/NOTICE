@@ -57,7 +57,7 @@ Ported functions, by file (the source in brackets):
   `RecipeDisplayRewriter*`), `recipes_known` (ViaVersion
   `RecipeDisplayRewriter`).
 - `src/nbt.rs`: `text` (ViaBackwards `ComponentRewriter1_21_5`).
-- `src/play.rs`: `commands` (argument parsers the client lacks become strings,
+- `src/play/`: `commands` (argument parsers the client lacks become strings,
   as in ViaVersion), `options` (ViaVersion `ParticleType` readers).
 - `src/remap.rs`: `StandIns::state` (ViaVersion Mappings `MappingsLoader.mapEntry`).
 - `src/serverbound.rs`: `player_action` (ViaBackwards
