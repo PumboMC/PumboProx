@@ -48,7 +48,7 @@ PUMBO_PUMPKIN_BIN=/path/to/pumpkin PUMBO_PUMPKIN_TEMPLATE=/path/to/pumpkin.toml 
 | File in `crates/pumbo-prox/tests/` | Needs |
 | --- | --- |
 | `backends.rs`, `backends_virtual.rs` | vanilla server jars (`PUMBO_JARS`), a Pumpkin binary (`PUMBO_PUMPKIN_BIN`) |
-| `backends_switching.rs` | the same, plus a Paper jar (`PUMBO_PAPER_JAR`); `pumpkin_two_versions` needs Pumpkin 0.2.0 and 0.1.0-dev (`PUMBO_PUMPKIN_777`, `PUMBO_PUMPKIN_776`) |
+| `backends_switching/` | the same, plus a Paper jar (`PUMBO_PAPER_JAR`); `pumpkin_two_versions` needs Pumpkin 0.2.0 and 0.1.0-dev (`PUMBO_PUMPKIN_777`, `PUMBO_PUMPKIN_776`) |
 | `translate_mv.rs` | Pumpkin 0.2.0 and a vanilla 26.3 server (only Pumpkin with `PUMBO_MV_BACKENDS=pumpkin`) |
 | `contracts.rs` | the released proxy plugins in `PUMBO_CONTRACT_PLUGINS`, as pinned in `tools/backends.sha256` |
 
