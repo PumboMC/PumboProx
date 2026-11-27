@@ -185,3 +185,7 @@ Size of `target/release/pumboprox` from `cargo build --release --locked -p pumbo
 |---|---|---|---|
 | default features | 33,813,344 | 33,983,744 | +0.50% |
 | `--no-default-features` | 33,198,656 | 33,385,776 | +0.56% |
+
+## Files over 800 lines split into modules
+
+The 24 `.rs` files over 800 lines became folders of smaller files, each move on its own with no change in behaviour. `bash tools/ci-local.sh` on 2026-11-10, aarch64-apple-darwin, Mac16,8: every step passes (text, scripts, fmt, clippy, test, deny, build-aws-lc, fuzz-build) in 16 min 0 s; the test step ran 1,008 tests, 0 failed, 28 ignored. Before and after each move the test list of the crate (`cargo test -p <crate> -- --list`) has the same count and the same test names; tests now in a module of their test binary carry the module in the full name (`login::status_and_legacy_ping`).
