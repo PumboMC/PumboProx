@@ -441,7 +441,7 @@ fn nested_stacks_are_never_empty() {
 }
 
 /// Stacks and block entities Pumpkin 0.2.0 sent a 26.3 client (`/give` with
-/// components, spawners, chests, signs, pots; `translate_mv.rs` with
+/// components, spawners, chests, signs, pots; the translate_mv test with
 /// `PUMBO_MV_SLOTS`): every packet reaches every older client. Pumpkin writes `trim`, `profile` and `pot_decorations`
 /// unlike vanilla 26.3; those stacks arrive without the malformed component.
 #[test]
