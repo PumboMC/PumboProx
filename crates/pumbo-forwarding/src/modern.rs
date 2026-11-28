@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use aws_lc_rs::hmac;
-use pumbo_core::forwarding::{ForwardingError, ForwardingMode};
+use pumbo_core::forwarding::{BackendForwarding, ForwardingError, ForwardingMode, Secret};
 use pumbo_core::profile::ForwardedPlayer;
 use pumbo_core::registry::{ModuleConfig, ModuleError, opt_str};
 use pumbo_protocol::wire::{write_string, write_varint};
@@ -27,6 +27,9 @@ pub const MIN_SECRET_LEN: usize = 16;
 
 pub struct ModernForwarding {
     key: hmac::Key,
+    /// For the files of servers the proxy sets up; `None` when the secret
+    /// is not text (the throwaway one of `check-config`).
+    secret: Option<Secret>,
 }
 
 impl std::fmt::Debug for ModernForwarding {
@@ -43,6 +46,7 @@ impl ModernForwarding {
         }
         Ok(Self {
             key: hmac::Key::new(hmac::HMAC_SHA256, secret),
+            secret: String::from_utf8(secret.to_vec()).ok().map(Secret::new),
         })
     }
 
@@ -106,6 +110,13 @@ impl ForwardingMode for ModernForwarding {
 
     fn expects_login_query(&self) -> bool {
         true
+    }
+
+    fn backend_setup(&self) -> Option<BackendForwarding> {
+        Some(BackendForwarding {
+            mode: NAME.to_string(),
+            secret: self.secret.clone(),
+        })
     }
 }
 
@@ -295,5 +306,18 @@ mod tests {
         );
         assert!(ModernForwarding::new(b"short").is_err());
         assert!(!format!("{m:?}").contains("0123"));
+    }
+
+    #[test]
+    fn modern_tells_a_server_its_mode_and_secret() {
+        let mut bytes = [0u8; 16];
+        aws_lc_rs::rand::fill(&mut bytes).unwrap();
+        let text: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let m = ModernForwarding::new(text.as_bytes()).unwrap();
+        let want = BackendForwarding {
+            mode: "modern".into(),
+            secret: Some(Secret::new(text)),
+        };
+        assert_eq!(m.backend_setup(), Some(want));
     }
 }

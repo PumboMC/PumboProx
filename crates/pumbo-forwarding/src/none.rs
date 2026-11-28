@@ -23,3 +23,13 @@ impl ForwardingMode for NoForwarding {
 pub fn factory(_: &ModuleConfig) -> Result<Arc<dyn ForwardingMode>, ModuleError> {
     Ok(Arc::new(NoForwarding))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn none_needs_nothing_on_the_server() {
+        assert_eq!(NoForwarding.backend_setup(), None);
+    }
+}
