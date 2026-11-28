@@ -81,9 +81,10 @@ pub(crate) async fn backend_login(
     let address = backend.address.as_str();
     let (host, port) = split_host_port(address)
         .ok_or_else(|| BackendFail::Unavailable(format!("bad address {address}")))?;
+    let forwarding = rt.modules.forwarding.of(&backend.name);
     // A server without forwarding: only the addresses the loopback rule
     // checked, never the address as written.
-    let stream = if rt.modules.forwarding.requires_local_backend() {
+    let stream = if forwarding.requires_local_backend() {
         let addrs = rt.local_addresses_of(&backend.name).ok_or_else(|| {
             BackendFail::Unavailable("no checked address for a server without forwarding".into())
         })?;
@@ -102,7 +103,6 @@ pub(crate) async fn backend_login(
         },
         FrameConfig::from_client(),
     );
-    let forwarding = &rt.modules.forwarding;
     let sb = Direction::Serverbound;
     queue(
         &mut conn,

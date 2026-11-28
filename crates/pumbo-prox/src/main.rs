@@ -216,7 +216,9 @@ fn check_config(path: &str) -> ExitCode {
                 println!("listener: {} on {}{pp}", l.transport, l.bind);
             }
             let m = &rt.modules;
-            println!("forwarding: {}", m.forwarding.name());
+            for line in pumbo_prox::modules::forwarding_lines(&rt) {
+                println!("{line}");
+            }
             println!("authentication: {}", m.authenticator.name());
             println!("backend selection: {}", m.selector.name());
             let chain: Vec<&str> = m.translators.iter().map(|t| t.name()).collect();
@@ -304,14 +306,8 @@ fn relative_paths(
     let mut out: Vec<(String, PathBuf)> = Vec::new();
     let mut file = |p: &str| out.push((p.to_string(), PathBuf::from(p)));
     if let Some(cfg) = cfg {
-        let fwd = &cfg.forwarding;
-        if fwd.mode == "modern" && !fwd.rest.contains_key("secret-env") {
-            file(
-                fwd.rest
-                    .get("secret-file")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("forwarding.secret"),
-            );
+        for f in pumbo_prox::modules::forwarding_files(cfg) {
+            file(&f);
         }
         if cfg.bridge.enabled && cfg.bridge.key_env.is_empty() {
             file(&cfg.bridge.key_file);

@@ -51,7 +51,8 @@ impl Runtime {
             modules::build_keeping(&registry, &config, kept).map_err(|e| e.to_string())?;
         let mut local = BTreeMap::new();
         for (name, s) in &config.servers {
-            if modules.forwarding.requires_local_backend() {
+            let forwarding = modules.forwarding.of(name);
+            if forwarding.requires_local_backend() {
                 let (host, port) = split_host_port(&s.address).unwrap_or(("", 0));
                 // A change of the server list keeps the addresses checked at
                 // start or on reload: no name is resolved again.
@@ -70,7 +71,7 @@ impl Runtime {
                 let addrs = local_addresses(host, port, resolve).map_err(|why| {
                     format!(
                         "server {name}: forwarding \"{}\" is only for servers on this machine (127.0.0.1 or ::1): {why}",
-                        modules.forwarding.name()
+                        forwarding.name()
                     )
                 })?;
                 local.insert(name.clone(), addrs);

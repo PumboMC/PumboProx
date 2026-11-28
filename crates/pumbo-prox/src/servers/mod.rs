@@ -92,7 +92,7 @@ fn first_ready(proxy: &Proxy) {
 /// What servers of the proxy are told about forwarding: the mode the proxy
 /// signs with, so they can never get another secret.
 pub(crate) fn forwarding(rt: &Runtime) -> Option<ServerForwarding> {
-    let b = rt.modules.forwarding.backend_setup()?;
+    let b = rt.modules.forwarding.default_profile().backend_setup()?;
     Some(ServerForwarding::new(
         b.mode,
         b.secret.map(|s| s.expose().to_string()),

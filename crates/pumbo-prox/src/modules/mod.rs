@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use pumbo_core::engine::{EngineAdapter, EngineProbe, EngineRef, SignedChatCancel};
-use pumbo_core::forwarding::ForwardingMode;
 use pumbo_core::hook::{SessionHook, SessionHookFactory, SessionInfo};
 use pumbo_core::identity::Authenticator;
 use pumbo_core::registry::{ModuleConfig, ModuleError, ModuleRegistry};
@@ -16,6 +15,9 @@ use pumbo_protocol::{ProtocolVersion, VersionRegistry};
 
 use crate::config::{Config, ServerConfig};
 use crate::server::Proxy;
+
+mod forwarding;
+pub use forwarding::{Forwarding, forwarding_files, forwarding_lines};
 
 /// Registry with every module compiled into the binary. A new module (e.g. a
 /// Bedrock listener, another forwarding mode) is a new crate and one line here.
@@ -169,7 +171,7 @@ pub fn versions() -> Result<VersionRegistry, pumbo_data::DataError> {
 /// because they open sockets).
 #[derive(Debug, Clone)]
 pub struct Modules {
-    pub forwarding: Arc<dyn ForwardingMode>,
+    pub forwarding: Forwarding,
     pub selector: Arc<dyn BackendSelector>,
     pub translators: Vec<Arc<dyn TranslatorProvider>>,
     pub store: Arc<dyn KeyValueStore>,
@@ -186,20 +188,14 @@ pub fn build(reg: &ModuleRegistry, cfg: &Config) -> Result<Modules, ModuleError>
 pub fn build_keeping(
     reg: &ModuleRegistry,
     cfg: &Config,
-    forwarding: Option<Arc<dyn ForwardingMode>>,
+    forwarding: Option<Forwarding>,
 ) -> Result<Modules, ModuleError> {
     for l in &cfg.listener {
         reg.listeners.get(&l.transport)?;
     }
     let forwarding = match forwarding {
         Some(kept) => kept,
-        None => {
-            let mut fwd = cfg.forwarding.rest.clone();
-            if cfg.check_only {
-                fwd.insert(pumbo_forwarding::modern::NO_CREATE.into(), true.into());
-            }
-            (reg.forwarding.get(&cfg.forwarding.mode)?)(&fwd)?
-        }
+        None => Forwarding::build(reg, cfg)?,
     };
     let mut routing = cfg.routing.rest.clone();
     if !cfg.forced_hosts.is_empty() {

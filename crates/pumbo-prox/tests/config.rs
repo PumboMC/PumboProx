@@ -26,7 +26,7 @@ fn modules_from_config() {
     let cfg = Config::parse(SAMPLE).unwrap();
     let reg = modules::builtin().unwrap();
     let m = modules::build(&reg, &cfg).unwrap();
-    assert_eq!(m.forwarding.name(), "none");
+    assert_eq!(m.forwarding.default_profile().name(), "none");
     assert_eq!(m.selector.name(), "try");
     let names: Vec<_> = m.translators.iter().map(|t| t.name().to_string()).collect();
     assert_eq!(names, ["passthrough"]);

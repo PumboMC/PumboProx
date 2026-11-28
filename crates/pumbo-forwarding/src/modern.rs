@@ -139,7 +139,8 @@ pub fn factory(cfg: &ModuleConfig) -> Result<Arc<dyn ForwardingMode>, ModuleErro
         let module = ModernForwarding::new(secret.trim().as_bytes()).map_err(err)?;
         return Ok(Arc::new(module));
     }
-    let path = opt_str(cfg, NAME, "secret-file")?.unwrap_or("forwarding.secret");
+    opt_str(cfg, NAME, "secret-file")?;
+    let path = &file_of(cfg);
     if !std::path::Path::new(path).exists() && cfg.contains_key(NO_CREATE) {
         tracing::info!("{path} does not exist yet; the first start creates it");
         // Only checked, never used: a throwaway secret.
@@ -157,6 +158,18 @@ pub fn factory(cfg: &ModuleConfig) -> Result<Arc<dyn ForwardingMode>, ModuleErro
     let secret = std::fs::read_to_string(path).map_err(|e| err(format!("{path}: {e}")))?;
     let module = ModernForwarding::new(secret.trim().as_bytes()).map_err(err)?;
     Ok(Arc::new(module))
+}
+
+/// The file a section reads its secret from; `None` with `secret-env`.
+pub fn secret_file(cfg: &ModuleConfig) -> Option<String> {
+    let env = cfg.get("secret-env").and_then(|v| v.as_str());
+    env.is_none().then(|| file_of(cfg))
+}
+
+/// `secret-file`, or the default file.
+fn file_of(cfg: &ModuleConfig) -> String {
+    let file = cfg.get("secret-file").and_then(|v| v.as_str());
+    file.unwrap_or("forwarding.secret").to_string()
 }
 
 fn create_secret(path: &str) -> Result<(), String> {
@@ -306,6 +319,16 @@ mod tests {
         );
         assert!(ModernForwarding::new(b"short").is_err());
         assert!(!format!("{m:?}").contains("0123"));
+    }
+
+    #[test]
+    fn a_section_names_its_secret_file() {
+        let mut cfg = ModuleConfig::new();
+        assert_eq!(secret_file(&cfg).as_deref(), Some("forwarding.secret"));
+        cfg.insert("secret-file".into(), "keys/proxy.secret".into());
+        assert_eq!(secret_file(&cfg).as_deref(), Some("keys/proxy.secret"));
+        cfg.insert("secret-env".into(), "PROXY_SECRET".into());
+        assert_eq!(secret_file(&cfg), None);
     }
 
     #[test]
