@@ -10,6 +10,7 @@
 mod common;
 
 use std::net::SocketAddr;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -22,7 +23,7 @@ use pumbo_protocol::packets::{self, Ctx, Packet};
 use pumbo_protocol::{Direction, Phase, VersionModule};
 use pumbo_prox::config::Config;
 use pumbo_prox::conn::Conn;
-use pumbo_prox::server::Runtime;
+use pumbo_prox::server::{Proxy, Runtime};
 use pumbo_testclient::SessionOptions;
 use tokio::net::{TcpListener, TcpStream};
 
@@ -131,7 +132,7 @@ fn network(forwarding: &str, servers: &[(&str, SocketAddr, &str)]) -> String {
 }
 
 /// `forwarding` lines of a modern section with a secret file.
-fn modern(file: &std::path::Path) -> String {
+fn modern(file: &Path) -> String {
     format!("  mode: modern\n  secret-file: \"{}\"\n", toml_path(file))
 }
 
@@ -148,6 +149,14 @@ async fn join(addr: SocketAddr) {
         .await
         .expect("the join ended")
         .unwrap();
+}
+
+/// A proxy started from `cfg`, written next to `secret` so that `reload`
+/// reads it again.
+async fn start_in_file(secret: &Path, cfg: &str) -> (Arc<Proxy>, SocketAddr) {
+    let file = secret.with_file_name("pumboprox.yml");
+    std::fs::write(&file, cfg).unwrap();
+    start_proxy_at(cfg, Some(file)).await
 }
 
 // ---------------------------------------------------------------- today
@@ -187,4 +196,42 @@ fn none_is_refused_for_a_server_off_loopback() {
     let mut modern = cfg("modern");
     modern.check_only = true;
     Runtime::build(modern).unwrap();
+}
+
+// ---------------------------------------------------------------- fixes
+
+/// A change of the server list (a managed server created, started or
+/// gone) keeps the secret of the last start or reload.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_list_change_keeps_the_secret() {
+    let (first, second) = (random_secret(), random_secret());
+    let file = secret_file("fp-refresh", &first);
+    let (a, seen) = checking_backend(Some(first)).await;
+    let cfg = network(&modern(&file), &[("a", a, "")]);
+    let (proxy, addr) = start_in_file(&file, &cfg).await;
+    std::fs::write(&file, &second).unwrap();
+    proxy.refresh().unwrap();
+    join(addr).await;
+    assert_eq!(seen.lock().unwrap().verified, ["Steve"]);
+    proxy.reload().unwrap();
+    join(addr).await;
+    let seen = seen.lock().unwrap();
+    assert_eq!(
+        (seen.verified.len(), seen.bad_signature),
+        (1, 1),
+        "{seen:?}"
+    );
+}
+
+/// A change of the server list does not make a new secret for a file
+/// that is gone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_list_change_makes_no_secret_file() {
+    let file = secret_file("fp-no-file", &random_secret());
+    let (a, _) = checking_backend(None).await;
+    let cfg = network(&modern(&file), &[("a", a, "")]);
+    let (proxy, _) = start_in_file(&file, &cfg).await;
+    std::fs::remove_file(&file).unwrap();
+    proxy.refresh().unwrap();
+    assert!(!file.exists());
 }

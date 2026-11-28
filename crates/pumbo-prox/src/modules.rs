@@ -178,14 +178,29 @@ pub struct Modules {
 }
 
 pub fn build(reg: &ModuleRegistry, cfg: &Config) -> Result<Modules, ModuleError> {
+    build_keeping(reg, cfg, None)
+}
+
+/// [`build`] that takes the forwarding of a runtime before it instead of
+/// building it: the server list changed, the secrets did not.
+pub fn build_keeping(
+    reg: &ModuleRegistry,
+    cfg: &Config,
+    forwarding: Option<Arc<dyn ForwardingMode>>,
+) -> Result<Modules, ModuleError> {
     for l in &cfg.listener {
         reg.listeners.get(&l.transport)?;
     }
-    let mut fwd = cfg.forwarding.rest.clone();
-    if cfg.check_only {
-        fwd.insert(pumbo_forwarding::modern::NO_CREATE.into(), true.into());
-    }
-    let forwarding = (reg.forwarding.get(&cfg.forwarding.mode)?)(&fwd)?;
+    let forwarding = match forwarding {
+        Some(kept) => kept,
+        None => {
+            let mut fwd = cfg.forwarding.rest.clone();
+            if cfg.check_only {
+                fwd.insert(pumbo_forwarding::modern::NO_CREATE.into(), true.into());
+            }
+            (reg.forwarding.get(&cfg.forwarding.mode)?)(&fwd)?
+        }
+    };
     let mut routing = cfg.routing.rest.clone();
     if !cfg.forced_hosts.is_empty() {
         let forced = cfg

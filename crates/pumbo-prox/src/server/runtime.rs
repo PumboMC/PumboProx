@@ -35,8 +35,16 @@ pub struct Runtime {
 
 impl Runtime {
     pub fn build(config: Config) -> Result<Self, String> {
+        Self::build_after(config, None)
+    }
+
+    /// [`Runtime::build`] with the forwarding of `old`: secret files are
+    /// read at start and on reload, not when the server list changes.
+    pub(crate) fn build_after(config: Config, old: Option<&Runtime>) -> Result<Self, String> {
         let registry = modules::builtin().map_err(|e| e.to_string())?;
-        let modules = modules::build(&registry, &config).map_err(|e| e.to_string())?;
+        let kept = old.map(|rt| rt.modules.forwarding.clone());
+        let modules =
+            modules::build_keeping(&registry, &config, kept).map_err(|e| e.to_string())?;
         for (name, s) in &config.servers {
             let (host, _) = split_host_port(&s.address).unwrap_or(("", 0));
             if modules.forwarding.requires_local_backend() && !is_loopback_host(host) {
@@ -230,7 +238,7 @@ impl Proxy {
         let logging = config.logging.clone();
         let relog = (&logging.level, &logging.filters)
             != (&old.config.logging.level, &old.config.logging.filters);
-        let runtime = self.prepare(config)?;
+        let runtime = self.prepare(config, None)?;
         if let Some(p) = self.plugins.get() {
             restart.extend(host_restart_needed(p.host.config(), &host));
             // Last check: it applies the new permissions only when they load.
@@ -280,7 +288,7 @@ impl Proxy {
     /// (a server in the config file wins over one of the same name in any
     /// letter case).
     fn replace(&self, config: Config) -> Result<(), String> {
-        let runtime = self.prepare(config)?;
+        let runtime = self.prepare(config, Some(&self.runtime()))?;
         // A server of the proxy can be the one that leaves no listed version
         // a way: said when it happens, not at every later change.
         if let Some(w) = crate::versions::unreachable(&runtime)
@@ -292,8 +300,9 @@ impl Proxy {
         Ok(())
     }
 
-    /// The runtime of [`Proxy::replace`], built and checked; nothing changes yet.
-    fn prepare(&self, mut config: Config) -> Result<Runtime, String> {
+    /// The runtime of [`Proxy::replace`], built and checked; nothing changes
+    /// yet. With `keep` it has the forwarding of that runtime.
+    fn prepare(&self, mut config: Config, keep: Option<&Runtime>) -> Result<Runtime, String> {
         let mut managed = Vec::new();
         if let Some(m) = self.servers.get() {
             for (name, s) in crate::servers::backends(self, m) {
@@ -317,7 +326,7 @@ impl Proxy {
         {
             warn!("{e}; players skip it until it exists");
         }
-        let mut runtime = Runtime::build(config)?;
+        let mut runtime = Runtime::build_after(config, keep)?;
         runtime.managed = managed;
         runtime.backends = self.detect.backends(&runtime);
         Ok(runtime)
