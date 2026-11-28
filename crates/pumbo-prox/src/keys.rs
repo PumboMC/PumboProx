@@ -152,6 +152,14 @@ pub fn unknown(value: &Value, cfg: &Config) -> Vec<Unknown> {
         &f.rest,
         module_keys("forwarding", &f.mode),
     );
+    for (name, p) in &cfg.forwarding_profiles {
+        rest(
+            vec!["forwarding-profiles".into(), name.as_str().into()],
+            &["mode"],
+            &p.rest,
+            module_keys("forwarding", &p.mode),
+        );
+    }
     let r = &cfg.routing;
     rest(
         vec!["routing".into()],

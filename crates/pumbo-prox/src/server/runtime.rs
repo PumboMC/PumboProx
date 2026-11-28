@@ -277,6 +277,7 @@ impl Proxy {
             p.host.set_required_gates(host.plugins.required_gates);
         }
         let unreachable = crate::versions::unreachable(&runtime);
+        let shared = runtime.modules.forwarding.shared_secrets();
         self.commit(runtime);
         // The software under an address may have changed: the next brand counts.
         self.detect.rearm();
@@ -287,6 +288,7 @@ impl Proxy {
             .chain(&loaded.warnings)
             .chain(&unresolved)
             .chain(&unreachable)
+            .chain(&shared)
         {
             warn!("{w}");
         }

@@ -22,6 +22,7 @@ const OPEN: &[&str] = &[
     "config-version",
     "authentication",
     "forwarding",
+    "forwarding-profiles",
     "routing",
     "storage",
     "listener",
@@ -64,6 +65,7 @@ const TRUST_KEYS: &[&str] = &[
     "routing",
     "forced-hosts",
     "forwarding",
+    "forwarding-profiles",
     "logging.metrics-bind",
     "logging.metrics-allow-remote",
     "logging.metrics-token-file",
@@ -254,6 +256,11 @@ fn the_trust_check_finds_every_mark() {
         "listener",
         "/items",
         "listener.* is delegable, but listener widens trust",
+    );
+    finds(
+        "forwarding-profiles",
+        "/additionalProperties",
+        "forwarding-profiles.* is delegable, but forwarding-profiles widens trust",
     );
     // An ordinary key may carry the mark.
     assert_eq!(

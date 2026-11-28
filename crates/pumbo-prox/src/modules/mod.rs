@@ -17,7 +17,7 @@ use crate::config::{Config, ServerConfig};
 use crate::server::Proxy;
 
 mod forwarding;
-pub use forwarding::{Forwarding, forwarding_files, forwarding_lines};
+pub use forwarding::{DEFAULT_PROFILE, Forwarding, forwarding_files, forwarding_lines};
 
 /// Registry with every module compiled into the binary. A new module (e.g. a
 /// Bedrock listener, another forwarding mode) is a new crate and one line here.

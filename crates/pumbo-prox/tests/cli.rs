@@ -226,6 +226,131 @@ fn check_config_shows_one_forwarding_line() {
     }
 }
 
+/// 32 random hex digits: every test has its own secrets.
+fn random_secret() -> String {
+    use std::hash::{BuildHasher as _, Hasher as _};
+    let half = || {
+        std::collections::hash_map::RandomState::new()
+            .build_hasher()
+            .finish()
+    };
+    format!("{:016x}{:016x}", half(), half())
+}
+
+/// `check-config` lists the profiles; a missing secret file of a profile is
+/// reported, not created.
+#[test]
+fn check_config_lists_forwarding_profiles() {
+    let dir = empty_dir("profiles");
+    let profiles = "forwarding-profiles:\n  test:\n    mode: modern\n  plain:\n    mode: none\n";
+    std::fs::write(dir.join("pumboprox.yml"), small_config(profiles)).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_pumboprox"))
+        .args(["check-config", "pumboprox.yml"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let (text, err) = (
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+    );
+    assert!(out.status.success(), "{text}{err}");
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|l| l.starts_with("forwarding"))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "forwarding: none",
+            "forwarding profile plain: none, the server does not check players (no server uses it)",
+            "forwarding profile test: modern (no server uses it)",
+        ],
+        "{text}"
+    );
+    assert!(
+        err.contains("forwarding-test.secret does not exist yet; the first start creates it"),
+        "{err}"
+    );
+    assert!(!dir.join("forwarding-test.secret").exists());
+}
+
+/// Neither a profile's secret nor one typed under an unknown key reaches
+/// what `check-config` writes, also when it fails on a profile.
+#[test]
+fn a_secret_never_reaches_check_config_output() {
+    let dir = empty_dir("no-secret-out");
+    let (kept, typed) = (random_secret(), random_secret());
+    let file = dir.join("forwarding-partner.secret");
+    std::fs::write(&file, &kept).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let profiles = "forwarding-profiles:\n  partner:\n    mode: modern\n";
+    let config =
+        small_config(profiles).replace("mode: none\n", &format!("mode: none\n  secret: {typed}\n"));
+    for extra in ["", "  short:\n    secret-file: short.secret\n"] {
+        std::fs::write(dir.join("short.secret"), "too-short").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::Permissions::from_mode(0o600);
+            std::fs::set_permissions(dir.join("short.secret"), mode).unwrap();
+        }
+        std::fs::write(dir.join("pumboprox.yml"), format!("{config}{extra}")).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_pumboprox"))
+            .args(["check-config", "pumboprox.yml"])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let all = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        // The typed secret is an unknown key and the second run has a bad
+        // profile: both fail.
+        assert_eq!(out.status.code(), Some(1), "{all}");
+        let why = if extra.is_empty() {
+            "unknown key forwarding.secret"
+        } else {
+            "forwarding-profiles.short"
+        };
+        assert!(all.contains(why), "{all}");
+        assert!(!all.contains(&kept) && !all.contains(&typed), "{all}");
+    }
+}
+
+/// Two profiles with one secret: `check-config` warns, without the secret.
+#[test]
+fn check_config_warns_about_a_shared_secret() {
+    let dir = empty_dir("shared-secret");
+    let secret = random_secret();
+    let file = dir.join("shared.secret");
+    std::fs::write(&file, &secret).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let profiles = "forwarding-profiles:\n  a:\n    secret-file: shared.secret\n  \
+                    b:\n    secret-file: shared.secret\n";
+    std::fs::write(dir.join("pumboprox.yml"), small_config(profiles)).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_pumboprox"))
+        .args(["check-config", "pumboprox.yml"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(out.status.success(), "{err}");
+    assert!(
+        err.contains("forwarding profiles a and b have the same secret"),
+        "{err}"
+    );
+    assert!(!err.contains(&secret), "{err}");
+}
+
 #[test]
 fn check_config_reads_the_metrics_token() {
     let dir = empty_dir("metrics-token");

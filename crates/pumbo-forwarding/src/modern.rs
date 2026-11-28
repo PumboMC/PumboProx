@@ -124,6 +124,11 @@ impl ForwardingMode for ModernForwarding {
 /// not created. No YAML key reads like it by accident.
 pub const NO_CREATE: &str = "$no-create";
 
+/// Set by the proxy for a profile of `forwarding-profiles`, to the profile's
+/// name: its default secret file is `forwarding-<name>.secret`. No YAML key
+/// reads like it by accident.
+pub const PROFILE: &str = "$profile";
+
 /// Factory: the secret comes from the environment variable named by
 /// `secret-env`, or from `secret-file` (default `forwarding.secret`). A
 /// missing file is created on the first start with 32 random bytes as hex and
@@ -151,7 +156,7 @@ pub fn factory(cfg: &ModuleConfig) -> Result<Arc<dyn ForwardingMode>, ModuleErro
     if !std::path::Path::new(path).exists() {
         create_secret(path).map_err(err)?;
         tracing::warn!(
-            "created a new forwarding secret in {path}; put the same secret in every backend"
+            "created a new forwarding secret in {path}; put the same secret in every server that uses it"
         );
     }
     check_permissions(path).map_err(err)?;
@@ -166,10 +171,16 @@ pub fn secret_file(cfg: &ModuleConfig) -> Option<String> {
     env.is_none().then(|| file_of(cfg))
 }
 
-/// `secret-file`, or the default file.
+/// `secret-file`, or the default file: `forwarding-<profile>.secret` for a
+/// profile, `forwarding.secret` for the `forwarding` section.
 fn file_of(cfg: &ModuleConfig) -> String {
-    let file = cfg.get("secret-file").and_then(|v| v.as_str());
-    file.unwrap_or("forwarding.secret").to_string()
+    if let Some(file) = cfg.get("secret-file").and_then(|v| v.as_str()) {
+        return file.to_string();
+    }
+    match cfg.get(PROFILE).and_then(|v| v.as_str()) {
+        Some(name) if crate::is_profile_name(name) => format!("forwarding-{name}.secret"),
+        _ => "forwarding.secret".to_string(),
+    }
 }
 
 fn create_secret(path: &str) -> Result<(), String> {
@@ -329,6 +340,15 @@ mod tests {
         assert_eq!(secret_file(&cfg).as_deref(), Some("keys/proxy.secret"));
         cfg.insert("secret-env".into(), "PROXY_SECRET".into());
         assert_eq!(secret_file(&cfg), None);
+    }
+
+    #[test]
+    fn a_profile_has_its_own_secret_file() {
+        let mut cfg = ModuleConfig::new();
+        cfg.insert(PROFILE.into(), "test".into());
+        assert_eq!(secret_file(&cfg).as_deref(), Some("forwarding-test.secret"));
+        cfg.insert(PROFILE.into(), "x/../../y".into());
+        assert_eq!(secret_file(&cfg).as_deref(), Some("forwarding.secret"));
     }
 
     #[test]

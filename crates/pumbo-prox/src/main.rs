@@ -207,6 +207,9 @@ fn check_config(path: &str) -> ExitCode {
     match result {
         Ok((rt, host)) => {
             let cfg = &rt.config;
+            for w in rt.modules.forwarding.shared_secrets() {
+                warn!("{w}");
+            }
             for l in &cfg.listener {
                 let pp = match l.proxy_protocol {
                     pumbo_prox::config::ProxyProtocol::Required => ", PROXY protocol (required)",
@@ -473,6 +476,9 @@ fn run(path: &str) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         };
+        for w in proxy.runtime().modules.forwarding.shared_secrets() {
+            warn!("{w}");
+        }
         // Before the start, which can take minutes (a server download): `/health` answers meanwhile.
         proxy.start_metrics().await;
         let listeners = tokio::select! {

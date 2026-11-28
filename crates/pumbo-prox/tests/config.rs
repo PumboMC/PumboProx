@@ -358,6 +358,58 @@ fn unknown_keys_are_named_with_their_line() {
     );
 }
 
+/// `default` and `none` are taken, and a profile name goes into a file name.
+#[test]
+fn reserved_and_bad_profile_names_are_refused() {
+    let with =
+        |name: &str| format!("{SAMPLE}forwarding-profiles:\n  \"{name}\":\n    mode: modern\n");
+    let long = "x".repeat(33);
+    for (name, why) in [
+        (
+            "default",
+            "the forwarding section is the profile default; pick another name",
+        ),
+        ("none", "the profile none is built in; pick another name"),
+        (
+            "../x",
+            "a profile name has lower-case letters, digits and - (at most 32)",
+        ),
+        (
+            "Test",
+            "a profile name has lower-case letters, digits and - (at most 32)",
+        ),
+        (
+            &long,
+            "a profile name has lower-case letters, digits and - (at most 32)",
+        ),
+    ] {
+        let text = with(name);
+        let err = Config::parse(&text).unwrap_err().in_file("pumboprox.yml");
+        let line = text.lines().count() - 1;
+        let want = format!("pumboprox.yml line {line}: forwarding-profiles.{name}: {why}");
+        assert_eq!(err, want);
+    }
+    Config::parse(&with("eu-1")).unwrap();
+}
+
+#[test]
+fn an_unknown_key_in_a_profile_is_named() {
+    let text = format!("{SAMPLE}forwarding-profiles:\n  test:\n    secret-fil: x\n");
+    let unknown: Vec<String> = Config::parse_checked(&text)
+        .unwrap()
+        .1
+        .unknown
+        .into_iter()
+        .map(|(_, m)| m)
+        .collect();
+    assert_eq!(
+        unknown,
+        [
+            "unknown key forwarding-profiles.test.secret-fil (did you mean secret-file?); it is ignored"
+        ]
+    );
+}
+
 #[test]
 fn bad_values_name_their_line() {
     let text = format!("{SAMPLE}commands:\n  operators: [Notch]\n");

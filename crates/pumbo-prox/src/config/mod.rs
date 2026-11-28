@@ -151,6 +151,10 @@ pub struct Config {
     pub authentication: AuthenticationConfig,
     #[serde(default)]
     pub forwarding: ForwardingConfig,
+    /// `forwarding-profiles`: more ways to hand a player over, by name. The
+    /// `forwarding` section is the profile `default`.
+    #[serde(default)]
+    pub forwarding_profiles: BTreeMap<String, ForwardingConfig>,
     #[serde(default)]
     pub servers: BTreeMap<String, ServerConfig>,
     #[serde(default)]
@@ -232,6 +236,10 @@ pub fn sections() -> Vec<SectionInfo> {
         section("login", keys_schema::<LoginConfig>()),
         section("authentication", module(&["service"])),
         section("forwarding", module(&["mode"])),
+        section(
+            "forwarding-profiles",
+            json!({ "type": "object", "additionalProperties": module(&["mode"]) }),
+        ),
         section(
             "servers",
             json!({ "type": "object", "additionalProperties": keys_schema::<ServerConfig>() }),
@@ -387,6 +395,20 @@ impl Config {
                     ));
                 }
             }
+        }
+        for name in self.forwarding_profiles.keys() {
+            let why = match name.as_str() {
+                "default" => "the forwarding section is the profile default; pick another name",
+                "none" => "the profile none is built in; pick another name",
+                n if !pumbo_forwarding::is_profile_name(n) => {
+                    "a profile name has lower-case letters, digits and - (at most 32)"
+                }
+                _ => continue,
+            };
+            return Err(ConfigError::key(
+                &["forwarding-profiles", name],
+                format!("forwarding-profiles.{name}: {why}"),
+            ));
         }
         let mut lower: BTreeMap<String, &str> = BTreeMap::new();
         for (name, s) in &self.servers {
