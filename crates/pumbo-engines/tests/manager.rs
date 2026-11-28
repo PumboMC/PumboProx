@@ -19,7 +19,9 @@ use std::time::{Duration, Instant};
 
 use common::{TAG, config, nanos};
 use pumbo_engines::pumpkin::Pumpkin;
-use pumbo_servers::{Config, Manager, Network, ProcessRunner, Progress, Source, State};
+use pumbo_servers::{
+    Config, Manager, Network, ProcessRunner, Progress, ServerForwarding, Source, State,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Its first download drops half way.
@@ -28,7 +30,10 @@ const FLAKY: &str = "0.3.0+26.4-26.60";
 fn manager(cfg: Config) -> Arc<Manager> {
     let sources: Vec<Arc<dyn Source>> = vec![Arc::new(Pumpkin::default())];
     let network = Network {
-        forwarding_secret: Some("s3cret".into()),
+        forwarding: Some(ServerForwarding::new(
+            "modern".into(),
+            Some("s3cret".into()),
+        )),
         bridge: Some(("127.0.0.1:25578".into(), "ab".repeat(32))),
         bridge_releases: None,
     };

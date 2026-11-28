@@ -6,7 +6,7 @@ use std::path::Path;
 use pumbo_servers::versions::{
     Artifact, BridgeArtifact, Fut, GhRelease, Http, Release, Setup, Source, checksum_of, valid_tag,
 };
-use pumbo_servers::{Launch, Template, servers};
+use pumbo_servers::{Launch, ServerForwarding, Template, servers};
 
 /// Pumpkin from its GitHub releases. Only this repository.
 pub const PUMPKIN_API: &str = "https://api.github.com/repos/Pumpkin-MC/Pumpkin";
@@ -121,7 +121,7 @@ impl Source for Pumpkin {
         let toml = pumpkin_toml(
             setup.name,
             setup.port,
-            setup.network.forwarding_secret.as_deref(),
+            pumpkin_secret(setup.network.forwarding.as_ref())?,
             &servers::random_seed()?,
         );
         servers::write_secret(&dir.join("pumpkin.toml"), &toml)?;
@@ -196,6 +196,20 @@ pub fn pumpkin_toml(name: &str, port: u16, secret: Option<&str>, seed: &str) -> 
          # [telemetry]\n\
          # enabled = false\n"
     )
+}
+
+/// The secret a Pumpkin server gets: modern forwarding or none.
+fn pumpkin_secret(forwarding: Option<&ServerForwarding>) -> Result<Option<&str>, String> {
+    let Some(f) = forwarding else {
+        return Ok(None);
+    };
+    match (f.mode(), f.secret()) {
+        ("modern", Some(secret)) => Ok(Some(secret)),
+        ("modern", None) => Err("modern forwarding without a secret".into()),
+        (mode, _) => Err(format!(
+            "Pumpkin servers from the proxy take modern forwarding or none, not {mode}"
+        )),
+    }
 }
 
 /// `s` as the inside of a TOML basic string.
@@ -306,6 +320,27 @@ ask_permission_confirmation = false
         let none = pumpkin_toml("arena", 25700, None, "42");
         assert!(none.contains("[networking.proxy]\nenabled = false\n"));
         assert!(!none.contains("velocity"));
+    }
+
+    #[test]
+    fn pumpkin_takes_modern_or_nothing() {
+        let secret = servers::random_seed().unwrap();
+        let with = |mode: &str, secret: Option<&str>| {
+            ServerForwarding::new(mode.into(), secret.map(str::to_string))
+        };
+        assert_eq!(pumpkin_secret(None), Ok(None));
+        let modern = with("modern", Some(&secret));
+        assert_eq!(pumpkin_secret(Some(&modern)), Ok(Some(secret.as_str())));
+        let bare = with("modern", None);
+        assert_eq!(
+            pumpkin_secret(Some(&bare)),
+            Err("modern forwarding without a secret".into())
+        );
+        let other = with("token", Some(&secret));
+        assert_eq!(
+            pumpkin_secret(Some(&other)),
+            Err("Pumpkin servers from the proxy take modern forwarding or none, not token".into())
+        );
     }
 
     /// A quote, a backslash or a line break in the secret stays inside the

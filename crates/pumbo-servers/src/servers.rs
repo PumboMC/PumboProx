@@ -6,16 +6,58 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+/// What a server is told about the proxy's forwarding: the mode's name and
+/// its secret, when it has one.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ServerForwarding {
+    mode: String,
+    secret: Option<String>,
+}
+
+impl ServerForwarding {
+    pub fn new(mode: String, secret: Option<String>) -> Self {
+        Self { mode, secret }
+    }
+
+    pub fn mode(&self) -> &str {
+        &self.mode
+    }
+
+    /// The secret, for the server's own config file.
+    pub fn secret(&self) -> Option<&str> {
+        self.secret.as_deref()
+    }
+}
+
+impl std::fmt::Debug for ServerForwarding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerForwarding")
+            .field("mode", &self.mode)
+            .finish_non_exhaustive()
+    }
+}
+
 /// What the servers are told about the proxy's network.
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct Network {
-    /// Modern forwarding secret; `None`: no forwarding.
-    pub forwarding_secret: Option<String>,
+    /// `None`: the proxy forwards nothing.
+    pub forwarding: Option<ServerForwarding>,
     /// PumboBridge: address the bridges connect to and the key.
     pub bridge: Option<(String, String)>,
     /// Where new servers get the PumboBridge plugin from (GitHub API of its
     /// releases, [`crate::versions::PUMBOBRIDGE_API`]); `None`: they do not.
     pub bridge_releases: Option<String>,
+}
+
+impl std::fmt::Debug for Network {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The bridge key and the forwarding secret never go to logs.
+        f.debug_struct("Network")
+            .field("forwarding", &self.forwarding)
+            .field("bridge", &self.bridge.as_ref().map(|(addr, _)| addr))
+            .field("bridge_releases", &self.bridge_releases)
+            .finish()
+    }
 }
 
 /// One server in `servers.yml`.
@@ -237,6 +279,22 @@ pub fn trash(dir: &Path, name: &str) -> Result<PathBuf, String> {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
     use super::*;
+
+    #[test]
+    fn the_network_hides_its_secrets_in_debug() {
+        let (secret, key) = (random_seed().unwrap(), random_seed().unwrap());
+        let network = Network {
+            forwarding: Some(ServerForwarding::new("modern".into(), Some(secret.clone()))),
+            bridge: Some(("127.0.0.1:25701".into(), key.clone())),
+            bridge_releases: None,
+        };
+        let shown = format!("{network:?}");
+        assert!(!shown.contains(&secret) && !shown.contains(&key), "{shown}");
+        assert!(
+            shown.contains("modern") && shown.contains("127.0.0.1:25701"),
+            "{shown}"
+        );
+    }
 
     #[test]
     fn names() {

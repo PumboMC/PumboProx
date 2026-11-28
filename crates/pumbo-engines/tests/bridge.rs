@@ -109,7 +109,7 @@ async fn fake_bridge_releases(file: &'static [u8], sum: String, mc: [&'static st
 fn with(tag: &str, base: String) -> Arc<Manager> {
     let sources: Vec<Arc<dyn Source>> = vec![Arc::new(Pumpkin::default())];
     let network = Network {
-        forwarding_secret: None,
+        forwarding: None,
         bridge: Some(("127.0.0.1:25578".into(), "ab".repeat(32))),
         bridge_releases: Some(base),
     };

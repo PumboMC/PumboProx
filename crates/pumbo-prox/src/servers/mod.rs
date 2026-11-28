@@ -7,11 +7,11 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use pumbo_core::engine::EngineRef;
-use pumbo_servers::{Manager, Network, ProcessRunner, Source, State};
+use pumbo_servers::{Manager, Network, ProcessRunner, ServerForwarding, Source, State};
 use tracing::{info, warn};
 
 use crate::commands::{Reply, Source as Who};
-use crate::config::{Config, ServerConfig, ServerProtocol};
+use crate::config::{ServerConfig, ServerProtocol};
 use crate::server::{Proxy, Runtime, SessionCmd};
 
 mod control;
@@ -36,13 +36,13 @@ pub fn start(proxy: &Arc<Proxy>) -> Result<(), String> {
 
 /// [`start`] with other server software (tests: a local release server).
 pub fn start_with(proxy: &Arc<Proxy>, sources: Vec<Arc<dyn Source>>) -> Result<(), String> {
-    let config = proxy.runtime().config.clone();
-    if !config.managed_servers.enabled {
+    let rt = proxy.runtime();
+    if !rt.config.managed_servers.enabled {
         return Ok(());
     }
     let manager = Manager::new(
-        config.managed_servers.clone(),
-        network(&config, proxy.bridge.get().map(|b| b.as_ref()))?,
+        rt.config.managed_servers.clone(),
+        network(&rt, proxy.bridge.get().map(|b| b.as_ref())),
         sources,
         Arc::new(ProcessRunner::default()),
     )
@@ -89,33 +89,28 @@ fn first_ready(proxy: &Proxy) {
     }
 }
 
-/// The forwarding secret and, when the proxy runs one, the bridge for the
-/// files of new servers.
-fn network(config: &Config, bridge: Option<&crate::bridge::Bridge>) -> Result<Network, String> {
-    let forwarding_secret = if config.forwarding.mode == "modern" {
-        let get = |k: &str| config.forwarding.rest.get(k).and_then(|v| v.as_str());
-        let secret = match get("secret-env") {
-            Some(var) => {
-                std::env::var(var).map_err(|_| format!("environment variable {var} is not set"))?
-            }
-            None => {
-                let path = get("secret-file").unwrap_or("forwarding.secret");
-                std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?
-            }
-        };
-        Some(secret.trim().to_string())
-    } else {
-        None
-    };
+/// What servers of the proxy are told about forwarding: the mode the proxy
+/// signs with, so they can never get another secret.
+pub(crate) fn forwarding(rt: &Runtime) -> Option<ServerForwarding> {
+    let b = rt.modules.forwarding.backend_setup()?;
+    Some(ServerForwarding::new(
+        b.mode,
+        b.secret.map(|s| s.expose().to_string()),
+    ))
+}
+
+/// The forwarding and, when the proxy runs one, the bridge for the files
+/// of new servers.
+fn network(rt: &Runtime, bridge: Option<&crate::bridge::Bridge>) -> Network {
     // The key the bridge runs with (from key-env or key-file).
-    let bridge = bridge.map(|b| (config.bridge.listen.clone(), b.key_hex()));
-    Ok(Network {
-        forwarding_secret,
+    let bridge = bridge.map(|b| (rt.config.bridge.listen.clone(), b.key_hex()));
+    Network {
+        forwarding: forwarding(rt),
         bridge_releases: bridge
             .is_some()
             .then(|| pumbo_servers::versions::PUMBOBRIDGE_API.to_string()),
         bridge,
-    })
+    }
 }
 
 /// The servers of the manager as `servers:` entries: loopback, the protocol
@@ -307,17 +302,22 @@ mod tests {
             use std::os::unix::fs::PermissionsExt as _;
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
         }
-        let config = |mode: &str| {
-            Config::parse(&format!(
-                "forwarding:\n  mode: {mode}\n  secret-file: \"{}\"\n",
-                file.display().to_string().replace('\\', "\\\\")
-            ))
+        let runtime = |mode: &str| {
+            Runtime::build(
+                crate::config::Config::parse(&format!(
+                    "forwarding:\n  mode: {mode}\n  secret-file: \"{}\"\n",
+                    file.display().to_string().replace('\\', "\\\\")
+                ))
+                .unwrap(),
+            )
             .unwrap()
         };
-        let got = network(&config("modern"), None).unwrap();
-        assert_eq!(got.forwarding_secret.as_deref(), Some(secret.as_str()));
-        let none = network(&config("none"), None).unwrap();
-        assert_eq!(none.forwarding_secret, None);
+        let got = network(&runtime("modern"), None).forwarding.unwrap();
+        assert_eq!(
+            (got.mode(), got.secret()),
+            ("modern", Some(secret.as_str()))
+        );
+        assert_eq!(network(&runtime("none"), None).forwarding, None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

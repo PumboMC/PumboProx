@@ -290,3 +290,53 @@ async fn a_player_joins_a_server_named_localhost() {
     assert_eq!(p.logins[0].dimension, "minecraft:overworld");
     p.close().await;
 }
+
+// ---------------------------------------------------------------- secrets
+
+/// The text of a forwarding secret leaves its type only where a server's
+/// own config is written.
+#[test]
+fn only_server_files_read_a_secret() {
+    fn walk(dir: &Path, pattern: &str, hits: &mut Vec<String>, root: &Path) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, pattern, hits, root);
+            } else if path.extension().is_some_and(|e| e == "rs")
+                && std::fs::read_to_string(&path).unwrap().contains(pattern)
+            {
+                let rel = path.strip_prefix(root).unwrap();
+                hits.push(rel.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let files_with = |pattern: &str| {
+        let mut hits = Vec::new();
+        for entry in std::fs::read_dir(crates).unwrap() {
+            let src = entry.unwrap().path().join("src");
+            if src.is_dir() {
+                walk(&src, pattern, &mut hits, crates);
+            }
+        }
+        hits.sort();
+        hits
+    };
+    // The managed servers' copy: read where Pumpkin's file is written, and
+    // in the test of what the proxy hands over.
+    assert_eq!(
+        files_with(".secret()"),
+        [
+            "pumbo-engines/src/pumpkin/source.rs",
+            "pumbo-prox/src/servers/mod.rs"
+        ]
+    );
+    let hits = files_with(".expose(");
+    assert_eq!(
+        hits,
+        [
+            "pumbo-core/src/forwarding.rs",
+            "pumbo-prox/src/servers/mod.rs"
+        ]
+    );
+}

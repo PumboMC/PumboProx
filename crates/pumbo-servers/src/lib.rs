@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use serde::Deserialize;
 
 pub use runtime::{Launch, ProcessRunner, Runner};
-pub use servers::{Entry, Network};
+pub use servers::{Entry, Network, ServerForwarding};
 pub use supervisor::{ServerInfo, State};
 pub use versions::{Progress, Release, Source, VersionStore};
 
