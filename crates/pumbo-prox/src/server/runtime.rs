@@ -1,4 +1,5 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
+use std::net::{SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
 
 use pumbo_core::routing::BackendInfo;
@@ -9,7 +10,7 @@ use tracing::{info, warn};
 use uuid::Uuid;
 
 use super::{Proxy, off_worker};
-use crate::config::{Config, is_loopback_host, split_host_port};
+use crate::config::{Config, local_addresses, split_host_port};
 use crate::modules::{self, Modules};
 
 /// Everything that a reload replaces. Sessions in play follow the newest one
@@ -31,6 +32,9 @@ pub struct Runtime {
     pub managed: Vec<String>,
     /// Whether a server takes each client version (`versions::way`).
     pub(crate) ways: crate::versions::Ways,
+    /// The checked addresses of the servers on a mode without a check:
+    /// logins to them connect to these, never to the address as written.
+    pub(crate) local: BTreeMap<String, Vec<SocketAddr>>,
 }
 
 impl Runtime {
@@ -45,13 +49,31 @@ impl Runtime {
         let kept = old.map(|rt| rt.modules.forwarding.clone());
         let modules =
             modules::build_keeping(&registry, &config, kept).map_err(|e| e.to_string())?;
+        let mut local = BTreeMap::new();
         for (name, s) in &config.servers {
-            let (host, _) = split_host_port(&s.address).unwrap_or(("", 0));
-            if modules.forwarding.requires_local_backend() && !is_loopback_host(host) {
-                return Err(format!(
-                    "server {name}: forwarding \"{}\" is only allowed for backends on 127.0.0.1",
-                    modules.forwarding.name()
-                ));
+            if modules.forwarding.requires_local_backend() {
+                let (host, port) = split_host_port(&s.address).unwrap_or(("", 0));
+                // A change of the server list keeps the addresses checked at
+                // start or on reload: no name is resolved again.
+                let kept = old
+                    .filter(|rt| {
+                        rt.config
+                            .servers
+                            .get(name)
+                            .is_some_and(|o| o.address == s.address)
+                    })
+                    .and_then(|rt| rt.local.get(name).cloned());
+                let resolve = |h: &str, p: u16| match &kept {
+                    Some(addrs) => Ok(addrs.clone()),
+                    None => (h, p).to_socket_addrs().map(Iterator::collect),
+                };
+                let addrs = local_addresses(host, port, resolve).map_err(|why| {
+                    format!(
+                        "server {name}: forwarding \"{}\" is only for servers on this machine (127.0.0.1 or ::1): {why}",
+                        modules.forwarding.name()
+                    )
+                })?;
+                local.insert(name.clone(), addrs);
             }
             if let Some(e) = &s.engine
                 && let Err(unknown) = registry.engines.get(&e.name)
@@ -99,7 +121,14 @@ impl Runtime {
             version_name,
             managed: Vec::new(),
             ways: crate::versions::Ways::default(),
+            local,
         })
+    }
+
+    /// The checked addresses of `server`; `None` for a server on a mode
+    /// with a check.
+    pub fn local_addresses_of(&self, server: &str) -> Option<&[SocketAddr]> {
+        self.local.get(server).map(Vec::as_slice)
     }
 
     /// The same runtime with these servers: nothing is read or built again.
@@ -115,6 +144,7 @@ impl Runtime {
             sensitive: self.sensitive.clone(),
             managed: self.managed.clone(),
             ways: crate::versions::Ways::default(),
+            local: self.local.clone(),
         }
     }
 }
@@ -407,6 +437,36 @@ mod tests {
         drop(held);
         assert!(ran, "the only worker is stuck waiting for the lock");
         rt.block_on(refresh).unwrap().unwrap();
+    }
+
+    fn on_none(address: &str) -> Config {
+        Config::parse(&format!(
+            "forwarding:\n  mode: none\nservers:\n  lobby: {{ address: \"{address}\" }}\n"
+        ))
+        .unwrap()
+    }
+
+    /// The runtime a detection result makes keeps the checked addresses, so
+    /// logins never go back to the name.
+    #[test]
+    fn new_backends_keep_the_checked_addresses() {
+        let rt = Runtime::build(on_none("localhost:25701")).unwrap();
+        assert!(rt.local_addresses_of("lobby").is_some());
+        assert_eq!(rt.with_backends(rt.backends.clone()).local, rt.local);
+    }
+
+    /// A change of the server list keeps the addresses checked at start or
+    /// on reload instead of resolving the name again.
+    #[test]
+    fn a_server_list_change_keeps_the_checked_addresses() {
+        let mut old = Runtime::build(on_none("localhost:25701")).unwrap();
+        let checked = vec![SocketAddr::from(([127, 0, 0, 9], 25701))];
+        old.local.insert("lobby".into(), checked.clone());
+        let kept = Runtime::build_after(on_none("localhost:25701"), Some(&old)).unwrap();
+        assert_eq!(kept.local_addresses_of("lobby"), Some(&checked[..]));
+        // Another address is checked anew.
+        let moved = Runtime::build_after(on_none("localhost:25702"), Some(&old)).unwrap();
+        assert_ne!(moved.local_addresses_of("lobby"), Some(&checked[..]));
     }
 
     /// A new list of the proxy's own servers that no listed version reaches

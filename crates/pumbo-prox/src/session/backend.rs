@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use pumbo_core::profile::ForwardedPlayer;
+use pumbo_core::routing::BackendInfo;
 use pumbo_core::translate::{PacketTranslator, TranslationPlan};
 use pumbo_protocol::frame::FrameConfig;
 use pumbo_protocol::packets;
@@ -73,15 +74,24 @@ pub(crate) fn backend_version(
 pub(crate) async fn backend_login(
     rt: &Runtime,
     module: &dyn VersionModule,
-    address: &str,
+    backend: &BackendInfo,
     player: &ForwardedPlayer,
     cookies: &HashMap<String, Vec<u8>>,
 ) -> Result<Conn, BackendFail> {
+    let address = backend.address.as_str();
     let (host, port) = split_host_port(address)
         .ok_or_else(|| BackendFail::Unavailable(format!("bad address {address}")))?;
-    let stream = TcpStream::connect(address)
-        .await
-        .map_err(|e| BackendFail::Unavailable(format!("connect: {e}")))?;
+    // A server without forwarding: only the addresses the loopback rule
+    // checked, never the address as written.
+    let stream = if rt.modules.forwarding.requires_local_backend() {
+        let addrs = rt.local_addresses_of(&backend.name).ok_or_else(|| {
+            BackendFail::Unavailable("no checked address for a server without forwarding".into())
+        })?;
+        TcpStream::connect(addrs).await
+    } else {
+        TcpStream::connect(address).await
+    }
+    .map_err(|e| BackendFail::Unavailable(format!("connect: {e}")))?;
     let _ = stream.set_nodelay(true);
     let mut conn = Conn::new(
         Box::pin(stream),

@@ -566,8 +566,63 @@ fn check_private(name: &str, s: &ServerConfig, ips: &[IpAddr]) -> Result<(), Str
     }
 }
 
-/// Whether a backend host is a loopback address.
-pub fn is_loopback_host(host: &str) -> bool {
-    host.eq_ignore_ascii_case("localhost")
-        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+/// The loopback addresses `host` stands for. An IP literal is taken as it
+/// is; a name is resolved with `resolve` and every address has to be
+/// loopback. The error names the address that is not.
+pub fn local_addresses(
+    host: &str,
+    port: u16,
+    resolve: impl Fn(&str, u16) -> std::io::Result<Vec<SocketAddr>>,
+) -> Result<Vec<SocketAddr>, String> {
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        if !ip.is_loopback() {
+            return Err(format!("{host} is not a loopback address"));
+        }
+        return Ok(vec![SocketAddr::new(ip, port)]);
+    }
+    let addrs = resolve(host, port).map_err(|e| format!("{host} does not resolve ({e})"))?;
+    if let Some(other) = addrs.iter().find(|a| !a.ip().is_loopback()) {
+        return Err(format!("{host} is {}", other.ip()));
+    }
+    if addrs.is_empty() {
+        return Err(format!("{host} resolves to no address"));
+    }
+    Ok(addrs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_must_resolve_to_this_machine() {
+        let to = |ips: &'static [&'static str]| {
+            move |_: &str, port: u16| -> std::io::Result<Vec<SocketAddr>> {
+                Ok(ips
+                    .iter()
+                    .map(|ip| SocketAddr::new(ip.parse().unwrap(), port))
+                    .collect())
+            }
+        };
+        let never = |_: &str, _: u16| -> std::io::Result<Vec<SocketAddr>> {
+            panic!("an IP address is not resolved")
+        };
+        let v4: SocketAddr = "127.0.0.1:25701".parse().unwrap();
+        let v6: SocketAddr = "[::1]:25701".parse().unwrap();
+        assert_eq!(local_addresses("127.0.0.1", 25701, never), Ok(vec![v4]));
+        assert_eq!(local_addresses("::1", 25701, never), Ok(vec![v6]));
+        let off = local_addresses("10.0.0.5", 25701, never).unwrap_err();
+        assert!(off.contains("10.0.0.5"), "{off}");
+        let both = to(&["127.0.0.1", "::1"]);
+        assert_eq!(local_addresses("box", 25701, both), Ok(vec![v4, v6]));
+        let one_off = local_addresses("box", 25701, to(&["127.0.0.1", "10.0.0.9"]));
+        assert_eq!(one_off, Err("box is 10.0.0.9".into()));
+        let none = local_addresses("box", 25701, to(&[]));
+        assert_eq!(none, Err("box resolves to no address".into()));
+        let fails = |_: &str, _: u16| -> std::io::Result<Vec<SocketAddr>> {
+            Err(std::io::Error::other("no such name"))
+        };
+        let err = local_addresses("box", 25701, fails).unwrap_err();
+        assert_eq!(err, "box does not resolve (no such name)");
+    }
 }

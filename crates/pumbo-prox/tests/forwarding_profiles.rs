@@ -24,7 +24,7 @@ use pumbo_protocol::{Direction, Phase, VersionModule};
 use pumbo_prox::config::Config;
 use pumbo_prox::conn::Conn;
 use pumbo_prox::server::{Proxy, Runtime};
-use pumbo_testclient::SessionOptions;
+use pumbo_testclient::{JoinOptions, Player, SessionOptions};
 use tokio::net::{TcpListener, TcpStream};
 
 // ---------------------------------------------------------------- server
@@ -234,4 +234,59 @@ async fn a_server_list_change_makes_no_secret_file() {
     std::fs::remove_file(&file).unwrap();
     proxy.refresh().unwrap();
     assert!(!file.exists());
+}
+
+/// A server on the mode without a check is resolved when the runtime is
+/// built and keeps the addresses that were checked, also when given as an
+/// IP address.
+#[test]
+fn a_named_local_server_keeps_its_checked_addresses() {
+    let build = |address: &str| {
+        Runtime::build(
+            Config::parse(&format!(
+                "forwarding:\n  mode: none\nservers:\n  lobby: {{ address: \"{address}\" }}\n"
+            ))
+            .unwrap(),
+        )
+    };
+    let named = build("localhost:25701").unwrap();
+    let addrs = named.local_addresses_of("lobby").unwrap();
+    assert!(!addrs.is_empty());
+    assert!(
+        addrs
+            .iter()
+            .all(|a| a.ip().is_loopback() && a.port() == 25701),
+        "{addrs:?}"
+    );
+    let literal: SocketAddr = "127.0.0.1:25701".parse().unwrap();
+    for address in ["127.0.0.1:25701", "[127.0.0.1]:25701"] {
+        let rt = build(address).unwrap();
+        assert_eq!(
+            rt.local_addresses_of("lobby"),
+            Some(&[literal][..]),
+            "{address}"
+        );
+    }
+    let err = build("nowhere.invalid:25701").unwrap_err();
+    assert!(err.contains("server lobby"), "{err}");
+    assert!(err.contains("nowhere.invalid does not resolve"), "{err}");
+}
+
+/// A server named `localhost` on the mode without a check takes players.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_player_joins_a_server_named_localhost() {
+    let (lobby, _) = common::backend().await;
+    let cfg = format!(
+        "listener:\n  - bind: \"127.0.0.1:0\"\nlogin:\n  online-mode: false\nforwarding:\n  mode: none\n\
+         servers:\n  lobby: {{ address: \"localhost:{}\" }}\nrouting:\n  try: [lobby]\n",
+        lobby.port()
+    );
+    let (_proxy, addr) = start_proxy_at(&cfg, None).await;
+    let join = Player::join(addr, module(777), JoinOptions::new("Steve"));
+    let p = tokio::time::timeout(Duration::from_secs(15), join)
+        .await
+        .expect("the join ended")
+        .unwrap();
+    assert_eq!(p.logins[0].dimension, "minecraft:overworld");
+    p.close().await;
 }

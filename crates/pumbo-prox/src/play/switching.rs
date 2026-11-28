@@ -334,7 +334,7 @@ impl Play<'_> {
             let login = login_future(
                 self.rt.clone(),
                 version,
-                info.address.clone(),
+                info.clone(),
                 self.player.clone(),
                 self.tracked.cookies.get(&name).cloned().unwrap_or_default(),
                 {
@@ -743,7 +743,7 @@ pub(super) async fn next_event(next: &mut Next) -> NextEvent {
 fn login_future(
     rt: Arc<Runtime>,
     (module, translator): BackendVersion,
-    address: String,
+    backend: BackendInfo,
     player: ForwardedPlayer,
     cookies: HashMap<String, Vec<u8>>,
     on_drop: crate::conn::OnDrop,
@@ -751,7 +751,7 @@ fn login_future(
     Box::pin(async move {
         let mut conn = timeout(
             Duration::from_millis(rt.config.limits.backend_login_timeout_ms),
-            backend_login(&rt, &*module, &address, &player, &cookies),
+            backend_login(&rt, &*module, &backend, &player, &cookies),
         )
         .await
         .unwrap_or_else(|_| Err(BackendFail::Unavailable("login timed out".into())))?;

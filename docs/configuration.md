@@ -96,7 +96,7 @@ How the proxy tells a server the player's real name, UUID, skin and address.
 
 | Key | Default | Description | Applies |
 | --- | --- | --- | --- |
-| `mode` | `modern` | `modern`: signed with a shared secret. `none`: nothing is forwarded; allowed only for servers on `127.0.0.1` (tests with vanilla servers) | reload |
+| `mode` | `modern` | `modern`: signed with a shared secret. `none`: nothing is forwarded; only for servers on the proxy's own machine (`127.0.0.1` or `::1`, or a name that resolves only there) | reload |
 | `secret-file` | `forwarding.secret` | File with the secret (`modern`). A missing file is created with a random secret at start (`check-config` only says so); on Linux and macOS it must not be readable by other users (mode `0600`) | reload |
 | `secret-env` | not set | Name of an environment variable holding the secret; wins over `secret-file` | reload |
 
