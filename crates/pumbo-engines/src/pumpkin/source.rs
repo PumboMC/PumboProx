@@ -163,7 +163,8 @@ impl Source for Pumpkin {
 pub fn pumpkin_toml(name: &str, port: u16, secret: Option<&str>, seed: &str) -> String {
     let forwarding = match secret {
         Some(s) => format!(
-            "[networking.proxy]\nenabled = true\n\n[networking.proxy.velocity]\nenabled = true\nsecret = \"{s}\"\n"
+            "[networking.proxy]\nenabled = true\n\n[networking.proxy.velocity]\nenabled = true\nsecret = \"{}\"\n",
+            toml_escaped(s)
         ),
         None => "[networking.proxy]\nenabled = false\n".to_string(),
     };
@@ -195,6 +196,26 @@ pub fn pumpkin_toml(name: &str, port: u16, secret: Option<&str>, seed: &str) -> 
          # [telemetry]\n\
          # enabled = false\n"
     )
+}
+
+/// `s` as the inside of a TOML basic string.
+fn toml_escaped(s: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c < ' ' || c == '\u{7f}' => {
+                let _ = write!(out, "\\u{:04X}", u32::from(c));
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -285,5 +306,19 @@ ask_permission_confirmation = false
         let none = pumpkin_toml("arena", 25700, None, "42");
         assert!(none.contains("[networking.proxy]\nenabled = false\n"));
         assert!(!none.contains("velocity"));
+    }
+
+    /// A quote, a backslash or a line break in the secret stays inside the
+    /// TOML string.
+    #[test]
+    fn a_secret_is_escaped_in_pumpkin_toml() {
+        let random = servers::random_seed().unwrap();
+        let secret = format!("{random}a\"b\\c\nd\te\u{1}f\rg\u{7f}hż");
+        let got = pumpkin_toml("arena", 25700, Some(&secret), "42");
+        let line = got.lines().find(|l| l.starts_with("secret = ")).unwrap();
+        let want = format!(r#"secret = "{random}a\"b\\c\nd\te\u0001f\rg\u007Fhż""#);
+        assert_eq!(line, want);
+        let plain = pumpkin_toml("arena", 25700, Some("abc123"), "42");
+        assert_eq!(got.lines().count(), plain.lines().count());
     }
 }
