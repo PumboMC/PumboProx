@@ -204,6 +204,28 @@ fn check_config_creates_no_secret() {
     assert!(!dir.join("forwarding.secret").exists());
 }
 
+/// A network with only the `forwarding` section gets one line about it.
+#[test]
+fn check_config_shows_one_forwarding_line() {
+    for mode in ["none", "modern"] {
+        let dir = empty_dir(&format!("one-forwarding-{mode}"));
+        let config = small_config("").replace("mode: none", &format!("mode: {mode}"));
+        std::fs::write(dir.join("pumboprox.yml"), config).unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_pumboprox"))
+            .args(["check-config", "pumboprox.yml"])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(out.status.success(), "{text}");
+        let lines: Vec<&str> = text
+            .lines()
+            .filter(|l| l.starts_with("forwarding"))
+            .collect();
+        assert_eq!(lines, [format!("forwarding: {mode}")], "{text}");
+    }
+}
+
 #[test]
 fn check_config_reads_the_metrics_token() {
     let dir = empty_dir("metrics-token");

@@ -290,4 +290,34 @@ mod tests {
         assert_eq!(engine_of("pumpkin", "0.2.0+26.3-26.51"), Some(pumpkin));
         assert_eq!(engine_of("stone", "1.0"), None);
     }
+
+    /// New servers get the secret of the `forwarding` section, without the
+    /// white space around it; with `mode: none` they get none.
+    #[test]
+    fn a_new_server_gets_the_proxys_secret() {
+        let mut bytes = [0u8; 16];
+        aws_lc_rs::rand::fill(&mut bytes).unwrap();
+        let secret: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let dir = std::env::temp_dir().join(format!("pumbo-new-secret-{secret}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("forwarding.secret");
+        std::fs::write(&file, format!("  {secret}\n")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let config = |mode: &str| {
+            Config::parse(&format!(
+                "forwarding:\n  mode: {mode}\n  secret-file: \"{}\"\n",
+                file.display().to_string().replace('\\', "\\\\")
+            ))
+            .unwrap()
+        };
+        let got = network(&config("modern"), None).unwrap();
+        assert_eq!(got.forwarding_secret.as_deref(), Some(secret.as_str()));
+        let none = network(&config("none"), None).unwrap();
+        assert_eq!(none.forwarding_secret, None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

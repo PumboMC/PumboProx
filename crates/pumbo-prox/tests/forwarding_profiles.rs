@@ -1,0 +1,190 @@
+//! How the proxy hands a player's identity to each server: the forwarding
+//! section, its secret and the rule for the mode without a check.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+mod common;
+
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use aws_lc_rs::hmac;
+use common::{module, secret_file, start_proxy_at, toml_path};
+use pumbo_protocol::frame::FrameConfig;
+use pumbo_protocol::packets::login::{CustomQuery, CustomQueryAnswer, LoginStart};
+use pumbo_protocol::packets::status::Intention;
+use pumbo_protocol::packets::{self, Ctx, Packet};
+use pumbo_protocol::{Direction, Phase, VersionModule};
+use pumbo_prox::config::Config;
+use pumbo_prox::conn::Conn;
+use pumbo_prox::server::Runtime;
+use pumbo_testclient::SessionOptions;
+use tokio::net::{TcpListener, TcpStream};
+
+// ---------------------------------------------------------------- server
+
+/// What a [`checking_backend`] saw.
+#[derive(Debug, Default)]
+struct Seen {
+    /// Names whose answer carried a signature made with this server's secret.
+    verified: Vec<String>,
+    /// Answers signed with another secret.
+    bad_signature: usize,
+    /// Queries the proxy answered "not understood".
+    unanswered: usize,
+    /// Logins of a server that asks nothing.
+    plain: usize,
+}
+
+/// A server that checks the identity with `secret` (or asks nothing with
+/// `None`), records what it saw and closes the connection: for the proxy
+/// that is a server that is down, so a join goes on to the next one.
+async fn checking_backend(secret: Option<String>) -> (SocketAddr, Arc<Mutex<Seen>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let seen = Arc::new(Mutex::new(Seen::default()));
+    let s = seen.clone();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let (secret, seen) = (secret.clone(), s.clone());
+            tokio::spawn(async move {
+                let _ = check(stream, secret.as_deref(), &seen).await;
+            });
+        }
+    });
+    (addr, seen)
+}
+
+async fn check(stream: TcpStream, secret: Option<&str>, seen: &Mutex<Seen>) -> Result<(), String> {
+    let e = |e: pumbo_prox::conn::ConnError| e.to_string();
+    let mut c = Conn::new(
+        Box::pin(stream),
+        FrameConfig::from_client(),
+        FrameConfig::from_backend(),
+    );
+    let (f, _) = c.read_frame().await.map_err(e)?;
+    let hs: Intention = decode(&*module(777), &f.payload);
+    let m = module(hs.protocol);
+    let (f, _) = c.read_frame().await.map_err(e)?;
+    let start: LoginStart = decode(&*m, &f.payload);
+    let Some(secret) = secret else {
+        seen.lock().unwrap().plain += 1;
+        return Ok(());
+    };
+    let query = CustomQuery {
+        message_id: 1,
+        channel: "velocity:player_info".into(),
+        data: vec![4],
+    };
+    let id = m
+        .packet_id(Phase::Login, Direction::Clientbound, CustomQuery::KIND)
+        .unwrap();
+    let payload = packets::encode(&query, &Ctx::new(&*m, Direction::Clientbound)).unwrap();
+    c.queue(id, &payload).unwrap();
+    c.flush().await.map_err(e)?;
+    let (f, _) = c.read_frame().await.map_err(e)?;
+    let answer: CustomQueryAnswer = decode(&*m, &f.payload);
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
+    let mut seen = seen.lock().unwrap();
+    match answer.data.as_deref().and_then(|d| d.split_at_checked(32)) {
+        None => seen.unanswered += 1,
+        Some((tag, rest)) if hmac::verify(&key, rest, tag).is_ok() => {
+            seen.verified.push(start.name)
+        }
+        Some(_) => seen.bad_signature += 1,
+    }
+    Ok(())
+}
+
+fn decode<P: Packet>(m: &dyn VersionModule, payload: &[u8]) -> P {
+    packets::decode(payload, &Ctx::new(m, Direction::Serverbound)).unwrap()
+}
+
+/// 32 random hex digits: every test has its own secrets.
+fn random_secret() -> String {
+    let mut bytes = [0u8; 16];
+    aws_lc_rs::rand::fill(&mut bytes).unwrap();
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A proxy without the Pumbox: after the last server the player is told
+/// that none is available, so one join visits every server of `routing.try`.
+fn network(forwarding: &str, servers: &[(&str, SocketAddr, &str)]) -> String {
+    let entries: String = servers
+        .iter()
+        .map(|(name, addr, extra)| {
+            format!("  {name}: {{ address: \"{addr}\", protocol: 777{extra} }}\n")
+        })
+        .collect();
+    let order: Vec<&str> = servers.iter().map(|(name, ..)| *name).collect();
+    format!(
+        "listener:\n  - bind: \"127.0.0.1:0\"\nlogin:\n  online-mode: false\n\
+         forwarding:\n{forwarding}servers:\n{entries}routing:\n  try: [{}]\n\
+         pumbox:\n  enabled: false\n",
+        order.join(", ")
+    )
+}
+
+/// `forwarding` lines of a modern section with a secret file.
+fn modern(file: &std::path::Path) -> String {
+    format!("  mode: modern\n  secret-file: \"{}\"\n", toml_path(file))
+}
+
+/// One join of Steve; it ends when no server is left.
+async fn join(addr: SocketAddr) {
+    let opts = SessionOptions {
+        name: "Steve".into(),
+        script: false,
+        idle: Duration::from_secs(1),
+        ..SessionOptions::default()
+    };
+    let run = pumbo_testclient::run(addr, module(777), &opts);
+    tokio::time::timeout(Duration::from_secs(15), run)
+        .await
+        .expect("the join ended")
+        .unwrap();
+}
+
+// ---------------------------------------------------------------- today
+
+/// The forwarding section signs the login to every server with its secret.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_forwarding_section_serves_every_server() {
+    let secret = random_secret();
+    let file = secret_file("fp-one", &secret);
+    let (a, seen_a) = checking_backend(Some(secret.clone())).await;
+    let (b, seen_b) = checking_backend(Some(secret)).await;
+    let cfg = network(&modern(&file), &[("a", a, ""), ("b", b, "")]);
+    let (_proxy, addr) = start_proxy_at(&cfg, None).await;
+    join(addr).await;
+    for seen in [seen_a, seen_b] {
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.verified, ["Steve"], "{seen:?}");
+        assert_eq!((seen.bad_signature, seen.unanswered), (0, 0), "{seen:?}");
+    }
+}
+
+/// `mode: none` takes no server off this machine; a mode with a check does.
+#[test]
+fn none_is_refused_for_a_server_off_loopback() {
+    let cfg = |mode: &str| {
+        let missing = std::env::temp_dir().join(format!("pumbo-fp-none-{}", random_secret()));
+        Config::parse(&format!(
+            "forwarding:\n  mode: {mode}\n  secret-file: \"{}\"\n\
+             servers:\n  lobby: {{ address: \"10.0.0.5:25701\" }}\n",
+            toml_path(&missing)
+        ))
+        .unwrap()
+    };
+    let err = Runtime::build(cfg("none")).unwrap_err();
+    assert!(err.contains("server lobby"), "{err}");
+    assert!(err.contains("\"none\""), "{err}");
+    let mut modern = cfg("modern");
+    modern.check_only = true;
+    Runtime::build(modern).unwrap();
+}
