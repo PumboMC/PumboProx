@@ -83,6 +83,81 @@ async fn create(m: &Arc<Manager>, name: &str) {
     no_telemetry(m, name);
 }
 
+/// A server created after the forwarding changed gets the new secret; one
+/// created before keeps its file.
+#[tokio::test(flavor = "multi_thread")]
+async fn servers_made_after_a_change_get_the_new_secret() {
+    let random = || pumbo_servers::servers::random_seed().unwrap();
+    let (first, second) = (random(), random());
+    let modern = |s: &str| Some(ServerForwarding::new("modern".into(), Some(s.into())));
+    let network = Network {
+        forwarding: modern(&first),
+        ..Network::default()
+    };
+    let sources: Vec<Arc<dyn Source>> = vec![Arc::new(Pumpkin::default())];
+    let runner = Arc::new(ProcessRunner::default());
+    let m = Manager::new(config("rotate"), network, sources, runner).unwrap();
+    m.create("one", None, None, &[]).await.unwrap();
+    m.set_forwarding(modern(&second));
+    m.create("two", None, None, &[]).await.unwrap();
+    let toml =
+        |n: &str| std::fs::read_to_string(m.config.dir.join(n).join("pumpkin.toml")).unwrap();
+    assert!(toml("one").contains(&format!("secret = \"{first}\"")));
+    assert!(toml("two").contains(&format!("secret = \"{second}\"")));
+}
+
+/// A server asked for by number waits for the release list; a change of
+/// the forwarding meanwhile reaches it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_while_the_release_list_loads_reaches_the_new_server() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let (asked, asked_rx) = tokio::sync::oneshot::channel();
+    let (go, go_rx) = tokio::sync::oneshot::channel::<()>();
+    tokio::spawn(async move {
+        let (mut s, _) = listener.accept().await.unwrap();
+        let mut buf = vec![0u8; 4096];
+        let _ = s.read(&mut buf).await;
+        let _ = asked.send(());
+        let _ = go_rx.await;
+        let body =
+            format!(r#"[{{"tag_name":"{TAG}","prerelease":false,"draft":false,"assets":[]}}]"#);
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        let _ = s.write_all(format!("{head}{body}").as_bytes()).await;
+    });
+    let random = || pumbo_servers::servers::random_seed().unwrap();
+    let (first, second) = (random(), random());
+    let modern = |s: &str| Some(ServerForwarding::new("modern".into(), Some(s.into())));
+    let network = Network {
+        forwarding: modern(&first),
+        ..Network::default()
+    };
+    let sources: Vec<Arc<dyn Source>> = vec![Arc::new(Pumpkin::with_api(&base))];
+    let runner = Arc::new(ProcessRunner::default());
+    let m = Manager::new(config("list-wait"), network, sources, runner).unwrap();
+    let creating = {
+        let m = m.clone();
+        tokio::spawn(async move { m.create("one", Some("#1"), None, &[]).await })
+    };
+    tokio::time::timeout(Duration::from_secs(15), asked_rx)
+        .await
+        .unwrap()
+        .unwrap();
+    m.set_forwarding(modern(&second));
+    go.send(()).unwrap();
+    let entry = tokio::time::timeout(Duration::from_secs(15), creating)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!(entry.version, TAG);
+    let toml = std::fs::read_to_string(m.config.dir.join("one/pumpkin.toml")).unwrap();
+    assert!(toml.contains(&format!("secret = \"{second}\"")));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn create_start_stop() {
     let m = manager(config("life"));

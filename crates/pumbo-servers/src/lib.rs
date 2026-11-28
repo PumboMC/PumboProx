@@ -110,7 +110,8 @@ impl Default for Template {
 pub struct Manager {
     pub config: Config,
     pub versions: VersionStore,
-    network: Network,
+    /// What new servers are told; the proxy changes it on every reload.
+    network: Mutex<Network>,
     ports: (u16, u16),
     store: Mutex<servers::ServerStore>,
     runner: Arc<dyn Runner>,
@@ -148,7 +149,7 @@ impl Manager {
         )?;
         Ok(Arc::new(Self {
             versions,
-            network,
+            network: Mutex::new(network),
             ports,
             store: Mutex::new(store),
             runner,
@@ -157,6 +158,22 @@ impl Manager {
             on_change: OnceLock::new(),
             config,
         }))
+    }
+
+    /// What new servers are told from now on.
+    pub fn set_forwarding(&self, forwarding: Option<ServerForwarding>) {
+        self.network
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .forwarding = forwarding;
+    }
+
+    /// A copy of what new servers are told.
+    fn network(&self) -> Network {
+        self.network
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// Called after a server was created, deleted or became ready (the proxy
@@ -247,16 +264,20 @@ impl Manager {
         } else {
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
+        // Taken after the last wait, so a reload before it counts; the bridge
+        // reads the same copy.
+        let network = self.network();
         source.prepare(
             &dir,
             &versions::Setup {
                 name,
                 port,
-                network: &self.network,
+                network: &network,
                 template: &tpl,
             },
         )?;
-        self.install_bridge(name, &dir, source.as_ref(), &tag).await;
+        self.install_bridge(name, &dir, source.as_ref(), &tag, &network)
+            .await;
         let entry = Entry {
             source: src.to_string(),
             version: tag,
@@ -287,8 +308,9 @@ impl Manager {
         dir: &std::path::Path,
         source: &dyn Source,
         tag: &str,
+        network: &Network,
     ) {
-        let (Some(_), Some(api)) = (&self.network.bridge, &self.network.bridge_releases) else {
+        let (Some(_), Some(api)) = (&network.bridge, &network.bridge_releases) else {
             return;
         };
         let plugins = dir.join("plugins");

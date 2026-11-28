@@ -340,3 +340,55 @@ fn only_server_files_read_a_secret() {
         ]
     );
 }
+
+/// After a reload with a new secret, a server the proxy creates gets the
+/// secret it signs with; one created before keeps its file.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reload_hands_the_manager_the_new_secret() {
+    const TAG: &str = "0.2.0+26.3-26.51";
+    let (first, second) = (random_secret(), random_secret());
+    let file = secret_file("fp-manager", &first);
+    let dir = file.parent().unwrap().to_path_buf();
+    // `create` needs only the release's file to exist; nothing starts.
+    let version = dir.join("versions/pumpkin").join(TAG);
+    std::fs::create_dir_all(&version).unwrap();
+    std::fs::write(version.join("pumpkin"), "").unwrap();
+    let cfg = format!(
+        "listener:\n  - bind: \"127.0.0.1:0\"\nlogin:\n  online-mode: false\nforwarding:\n{}\
+         managed-servers:\n  enabled: true\n  dir: \"{d}/servers\"\n  versions-dir: \"{d}/versions\"\n  \
+         ports: {}\n  templates:\n    default: {{ autostart: false }}\n",
+        modern(&file),
+        common::ephemeral_ports(),
+        d = toml_path(&dir),
+    );
+    let (proxy, _) = start_in_file(&file, &cfg).await;
+    pumbo_prox::servers::start(&proxy).unwrap();
+    let create = |name: &str| {
+        let rt = proxy.runtime();
+        let line = format!("prox servers new {name} {TAG}");
+        pumbo_prox::commands::run(&proxy, &rt, &pumbo_prox::commands::Source::Console, &line)
+            .unwrap();
+    };
+    let created = |name: &str| proxy.runtime().backends.iter().any(|b| b.name == name);
+    let toml = |name: &str| {
+        std::fs::read_to_string(dir.join("servers").join(name).join("pumpkin.toml")).unwrap()
+    };
+    create("one");
+    wait_until("one is created", || created("one")).await;
+    std::fs::write(&file, &second).unwrap();
+    proxy.reload().unwrap();
+    create("two");
+    wait_until("two is created", || created("two")).await;
+    assert!(toml("one").contains(&format!("secret = \"{first}\"")));
+    assert!(toml("two").contains(&format!("secret = \"{second}\"")));
+}
+
+/// Waits until `f` holds, failing after 15 s.
+async fn wait_until(what: &str, f: impl Fn() -> bool) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    while !f() {
+        assert!(tokio::time::Instant::now() < deadline, "timed out: {what}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}

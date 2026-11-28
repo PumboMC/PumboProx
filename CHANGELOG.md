@@ -90,6 +90,7 @@ All notable changes to PumboProx, one section per release. The format follows [K
 
 - A forwarding secret with a quote, a backslash or a line break produced a `pumpkin.toml` a new managed server could not read; it is now written escaped.
 - The proxy read the forwarding secret file again whenever a managed server started, stopped or was created, so a changed file took effect at a moment nobody chose, a file being edited could keep a new server off the list, and a deleted file was replaced by a new random secret. The file is now read at start and on `reload` only.
+- A managed server created after the forwarding secret changed got the secret from the proxy's start; it now gets the current one.
 - `reload`, `/prox op`, `/prox route` changes and the server list updates of servers run by the proxy happen one at a time, so two changes at once no longer lose one of them. `pumboprox.yml` is written through a new temporary file that is never more open than the old one and is synced to disk before it replaces it.
 - A login that timed out while a plugin was still handling the player's profile or login no longer leaves that player behind in the plugins; they now get the player's `disconnect`.
 - A plugin stuck in a loop that keeps calling the proxy is stopped instead of holding a worker thread, and `reload`, `unload` and stopping the proxy get through while a plugin is busy.

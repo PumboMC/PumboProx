@@ -397,6 +397,10 @@ impl Proxy {
             old.max_concurrent_has_joined,
             new.max_concurrent_has_joined,
         );
+        // New servers of the proxy get the secret it signs with from now on.
+        if let Some(m) = self.servers.get() {
+            m.set_forwarding(crate::servers::forwarding(&runtime));
+        }
         self.runtime.send_replace(Arc::new(runtime));
         if let Some(p) = self.plugins.get() {
             p.servers_changed(self);
