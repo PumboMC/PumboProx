@@ -18,7 +18,8 @@ use crate::server::Proxy;
 
 mod forwarding;
 pub use forwarding::{
-    DEFAULT_PROFILE, Forwarding, NO_FORWARDING, forwarding_files, forwarding_lines,
+    DEFAULT_PROFILE, Forwarding, NO_FORWARDING, forwarding_changes, forwarding_files,
+    forwarding_lines,
 };
 
 /// Registry with every module compiled into the binary. A new module (e.g. a

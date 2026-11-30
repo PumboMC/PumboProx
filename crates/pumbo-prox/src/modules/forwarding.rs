@@ -166,6 +166,28 @@ pub fn forwarding_lines(rt: &Runtime) -> Vec<String> {
     lines
 }
 
+/// The servers a reload moved to another profile or mode.
+pub fn forwarding_changes(old: &Runtime, new: &Runtime) -> Vec<String> {
+    let (was, is) = (&old.modules.forwarding, &new.modules.forwarding);
+    let shown = |f: &Forwarding, server: &str| {
+        format!("{} ({})", f.profile_of(server), f.of(server).name())
+    };
+    new.config
+        .servers
+        .keys()
+        .filter(|server| old.config.servers.contains_key(*server))
+        .filter_map(|server| {
+            let (from, to) = (shown(was, server), shown(is, server));
+            (from != to).then(|| {
+                format!(
+                    "server {server}: forwarding changed from {from} to {to}; players on it stay, new logins use {}. Its own config has to match.",
+                    is.profile_of(server)
+                )
+            })
+        })
+        .collect()
+}
+
 /// The relative secret files of the `forwarding` section and of every
 /// profile, for the check of a moved config.
 pub fn forwarding_files(cfg: &Config) -> Vec<String> {
@@ -308,6 +330,40 @@ mod tests {
         Forwarding::build(&reg, &config("")).unwrap();
         let err = Forwarding::build(&reg, &config(", forwarding: none")).unwrap_err();
         assert!(err.to_string().contains("servers.c.forwarding"), "{err}");
+    }
+
+    #[test]
+    fn a_reload_names_the_servers_that_changed_profile() {
+        let runtime = |default: &str, lobby: &str, more: &str| {
+            let mut cfg = Config::parse(&format!(
+                "forwarding:\n  mode: {default}\nforwarding-profiles:\n  second:\n    mode: none\n\
+                 servers:\n  lobby: {{ address: \"127.0.0.1:25701\"{lobby} }}\n{more}"
+            ))
+            .unwrap();
+            cfg.check_only = true;
+            crate::server::Runtime::build(cfg).unwrap()
+        };
+        let before = runtime("modern", "", "");
+        let moved = runtime("modern", ", forwarding: second", "");
+        assert_eq!(
+            forwarding_changes(&before, &moved),
+            [
+                "server lobby: forwarding changed from default (modern) to second (none); players on it stay, new logins use second. Its own config has to match."
+            ]
+        );
+        let other_mode = runtime("none", "", "");
+        let lines = forwarding_changes(&before, &other_mode);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(
+            lines[0].contains("from default (modern) to default (none)"),
+            "{lines:?}"
+        );
+        assert_eq!(forwarding_changes(&before, &before), Vec::<String>::new());
+        // A server that comes or goes has nothing to compare.
+        let new_one = "  extra: { address: \"127.0.0.1:25702\", forwarding: second }\n";
+        let grown = runtime("modern", "", new_one);
+        assert_eq!(forwarding_changes(&before, &grown), Vec::<String>::new());
+        assert_eq!(forwarding_changes(&grown, &before), Vec::<String>::new());
     }
 
     #[test]
