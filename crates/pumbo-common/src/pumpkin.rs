@@ -209,6 +209,21 @@ pub const PUMBO_NODES: &[&str] = &[
     "pumboperms:user.permission.unset",
     "pumboperms:user.promote",
     "pumboperms:version",
+    "tabasco:chat.color",
+    "tabasco:chat.format",
+    "tabasco:chat.link",
+    "tabasco:chat.mention",
+    "tabasco:command",
+    "tabasco:cpu",
+    "tabasco:dump",
+    "tabasco:export",
+    "tabasco:import",
+    "tabasco:pack",
+    "tabasco:parse",
+    "tabasco:reload",
+    "tabasco:resync",
+    "tabasco:toggle",
+    "tabasco:toggle.others",
 ];
 
 /// Aliases Pumpkin 0.1.0-dev and 0.2.0 run without any permission check, with
