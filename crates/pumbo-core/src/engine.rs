@@ -29,6 +29,9 @@ pub struct EngineRef {
 pub struct BackendDefaults {
     pub signed_chat_cancel: SignedChatCancel,
     pub chat_session_forwarding: bool,
+    /// The forwarding modes servers of this engine accept, the preferred
+    /// one first: `modern`, `none`.
+    pub forwarding: &'static [&'static str],
 }
 
 /// A repair a filter made, for the log and the metrics.
@@ -118,6 +121,7 @@ mod tests {
             BackendDefaults {
                 signed_chat_cancel: SignedChatCancel::Drop,
                 chat_session_forwarding: true,
+                forwarding: &["modern", "none"],
             }
         }
     }

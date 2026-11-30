@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use pumbo_core::engine::{EngineAdapter, EngineRef};
 use pumbo_core::forwarding::ForwardingMode;
 use pumbo_core::registry::{ModuleConfig, ModuleError, ModuleRegistry};
 use pumbo_forwarding::modern::{NO_CREATE, PROFILE};
@@ -188,6 +189,74 @@ pub fn forwarding_changes(old: &Runtime, new: &Runtime) -> Vec<String> {
         .collect()
 }
 
+/// Why servers of `engine` cannot take `mode`, with the fix; `None`: they
+/// can. `local`: the server's address is on the proxy's own machine.
+pub fn forwarding_refused(
+    server: &str,
+    local: bool,
+    adapter: &dyn EngineAdapter,
+    engine: &EngineRef,
+    mode: &str,
+) -> Option<String> {
+    let takes = adapter.defaults(engine).forwarding;
+    if takes.contains(&mode) {
+        return None;
+    }
+    let kind = &engine.name;
+    Some(match (takes, local) {
+        ([NO_FORWARDING], true) => format!(
+            "server {server}: {kind} servers take no {mode} forwarding. Set servers.{server}.forwarding: none and let the server listen on 127.0.0.1 only: it then trusts every connection. A server with a forwarding mod is not {kind} for the proxy: set servers.{server}.engine: generic"
+        ),
+        ([NO_FORWARDING], false) => format!(
+            "server {server}: {kind} servers cannot check who a player is: one can stand behind this proxy only on the proxy's own machine. A server with a forwarding mod is not {kind} for the proxy: set servers.{server}.engine: generic"
+        ),
+        _ => format!(
+            "server {server}: {kind} servers take no {mode} forwarding (they take: {}). Set servers.{server}.forwarding to a profile with one of them",
+            takes.join(", ")
+        ),
+    })
+}
+
+/// Whether `address` names the proxy's own machine: `localhost` or a
+/// loopback IP address.
+pub(super) fn on_this_machine(address: &str) -> bool {
+    let host = crate::config::split_host_port(address).map_or("", |(h, _)| h);
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// The servers whose engine became known since `old`, or which a reload
+/// moved to another mode, and whose engine takes no forwarding of their
+/// profile's mode. Servers with an engine in the config are left out:
+/// those stop the start.
+pub fn forwarding_mismatches(old: &Runtime, new: &Runtime) -> Vec<String> {
+    let engines = &new.modules.engines;
+    new.backends
+        .iter()
+        .filter(|b| {
+            let declared = new
+                .config
+                .servers
+                .get(&b.name)
+                .and_then(|s| s.engine.as_ref());
+            let before = old.backends.iter().find(|o| o.name == b.name);
+            let mode = |rt: &Runtime| rt.modules.forwarding.of(&b.name).name().to_string();
+            let moved = mode(old) != mode(new);
+            declared.is_none() && (moved || before.is_none_or(|o| o.engine != b.engine))
+        })
+        .filter_map(|b| {
+            let engine = b.engine.as_ref()?;
+            // A bridge may name an engine this build has no adapter for.
+            let adapter = engines.adapter(&engine.name).unwrap_or(&engines.plain);
+            let local = new.local_addresses_of(&b.name).is_some() || on_this_machine(&b.address);
+            let mode = new.modules.forwarding.of(&b.name).name();
+            forwarding_refused(&b.name, local, &**adapter, engine, mode)
+        })
+        .collect()
+}
+
 /// The relative secret files of the `forwarding` section and of every
 /// profile, for the check of a moved config.
 pub fn forwarding_files(cfg: &Config) -> Vec<String> {
@@ -364,6 +433,133 @@ mod tests {
         let grown = runtime("modern", "", new_one);
         assert_eq!(forwarding_changes(&before, &grown), Vec::<String>::new());
         assert_eq!(forwarding_changes(&grown, &before), Vec::<String>::new());
+    }
+
+    fn engine(name: &str) -> EngineRef {
+        EngineRef {
+            name: name.into(),
+            version: None,
+        }
+    }
+
+    #[test]
+    fn an_engine_refuses_a_mode_it_does_not_take() {
+        #[derive(Debug)]
+        struct OnlyModern;
+        impl EngineAdapter for OnlyModern {
+            fn name(&self) -> &str {
+                "stone"
+            }
+            fn defaults(&self, _: &EngineRef) -> pumbo_core::engine::BackendDefaults {
+                pumbo_core::engine::BackendDefaults {
+                    signed_chat_cancel: pumbo_core::engine::SignedChatCancel::Kick,
+                    chat_session_forwarding: true,
+                    forwarding: &["modern"],
+                }
+            }
+        }
+        let vanilla = pumbo_engines::plain::vanilla();
+        let refused = |local, mode| {
+            forwarding_refused("creative", local, &*vanilla, &engine("vanilla"), mode)
+        };
+        assert_eq!(
+            refused(true, "modern").unwrap(),
+            "server creative: vanilla servers take no modern forwarding. Set servers.creative.forwarding: none and let the server listen on 127.0.0.1 only: it then trusts every connection. A server with a forwarding mod is not vanilla for the proxy: set servers.creative.engine: generic"
+        );
+        assert_eq!(
+            refused(false, "modern").unwrap(),
+            "server creative: vanilla servers cannot check who a player is: one can stand behind this proxy only on the proxy's own machine. A server with a forwarding mod is not vanilla for the proxy: set servers.creative.engine: generic"
+        );
+        assert_eq!(refused(true, "none"), None);
+        let stone = forwarding_refused("creative", true, &OnlyModern, &engine("stone"), "none");
+        assert_eq!(
+            stone.unwrap(),
+            "server creative: stone servers take no none forwarding (they take: modern). Set servers.creative.forwarding to a profile with one of them"
+        );
+        assert_eq!(
+            forwarding_refused("creative", false, &OnlyModern, &engine("stone"), "modern"),
+            None
+        );
+    }
+
+    /// A server whose entry names its engine is on a mode the engine takes.
+    #[test]
+    fn a_named_engine_must_take_the_servers_mode() {
+        let build = |entry: &str| {
+            let mut cfg = Config::parse(&format!(
+                "forwarding:\n  mode: modern\nservers:\n  creative: {{ address: \"127.0.0.1:25701\"{entry} }}\n"
+            ))
+            .unwrap();
+            cfg.check_only = true;
+            crate::modules::build(&crate::modules::builtin().unwrap(), &cfg)
+        };
+        let err = build(", engine: vanilla").unwrap_err().to_string();
+        assert!(
+            err.contains(
+                "vanilla servers take no modern forwarding. Set servers.creative.forwarding: none"
+            ),
+            "{err}"
+        );
+        build(", engine: vanilla, forwarding: none").unwrap();
+        let shouted = Config::parse(
+            "forwarding:\n  mode: modern\nservers:\n  creative: { address: \"LOCALHOST:25701\", engine: vanilla }\n",
+        )
+        .map(|mut cfg| {
+            cfg.check_only = true;
+            crate::modules::build(&crate::modules::builtin().unwrap(), &cfg)
+        })
+        .unwrap()
+        .unwrap_err()
+        .to_string();
+        assert!(
+            shouted.contains("let the server listen on 127.0.0.1 only"),
+            "{shouted}"
+        );
+        build("").unwrap();
+        build(", engine: pumpkin").unwrap();
+    }
+
+    /// An engine the proxy learns later gives one warning, and the profile
+    /// stays.
+    #[test]
+    fn an_engine_found_later_only_warns() {
+        let runtime_at = |address: &str, extra: &str| {
+            let mut cfg = Config::parse(&format!(
+                "forwarding:\n  mode: modern\nservers:\n  lobby: {{ address: \"{address}\"{extra} }}\n"
+            ))
+            .unwrap();
+            cfg.check_only = true;
+            crate::server::Runtime::build(cfg).unwrap()
+        };
+        let runtime = || runtime_at("127.0.0.1:25701", "");
+        let (old, mut new) = (runtime(), runtime());
+        new.backends[0].engine = Some(engine("vanilla"));
+        let lines = forwarding_mismatches(&old, &new);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(
+            lines[0].starts_with("server lobby: vanilla servers take no modern"),
+            "{lines:?}"
+        );
+        assert_eq!(forwarding_mismatches(&new, &new), Vec::<String>::new());
+        let mut odd = runtime();
+        odd.backends[0].engine = Some(engine("stone"));
+        assert_eq!(forwarding_mismatches(&old, &odd), Vec::<String>::new());
+        let mode = |rt: &Runtime| rt.modules.forwarding.of("lobby").name().to_string();
+        assert_eq!(mode(&old), mode(&new));
+        // A reload that moves a known vanilla server off `none` says so.
+        let mut was_none = runtime_at("127.0.0.1:25701", ", forwarding: none");
+        was_none.backends[0].engine = Some(engine("vanilla"));
+        let moved = forwarding_mismatches(&was_none, &new);
+        assert_eq!(moved.len(), 1, "{moved:?}");
+        // `localhost` is this machine, in any letter case.
+        for address in ["localhost:25701", "LOCALHOST:25701"] {
+            let named = runtime_at(address, "");
+            let mut known = runtime_at(address, "");
+            known.backends[0].engine = Some(engine("vanilla"));
+            let lines = forwarding_mismatches(&named, &known);
+            let local = "server lobby: vanilla servers take no modern forwarding. Set";
+            assert!(lines.len() == 1 && lines[0].starts_with(local), "{lines:?}");
+        }
     }
 
     #[test]

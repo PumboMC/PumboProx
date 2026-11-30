@@ -402,6 +402,11 @@ impl Proxy {
             old.max_concurrent_has_joined,
             new.max_concurrent_has_joined,
         );
+        // An engine the proxy learnt that takes no forwarding of the
+        // server's profile: said once, the profile stays.
+        for w in modules::forwarding_mismatches(&self.runtime(), &runtime) {
+            warn!("{w}");
+        }
         // New servers of the proxy get the secret it signs with from now on.
         if let Some(m) = self.servers.get() {
             m.set_forwarding(crate::servers::forwarding(&runtime));

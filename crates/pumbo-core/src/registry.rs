@@ -184,6 +184,7 @@ mod tests {
             BackendDefaults {
                 signed_chat_cancel: SignedChatCancel::Kick,
                 chat_session_forwarding: true,
+                forwarding: &["none"],
             }
         }
     }

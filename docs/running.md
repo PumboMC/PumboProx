@@ -40,7 +40,7 @@ In `pumboprox.yml`, leave `protocol` out: the proxy asks the server for its vers
 
 ### Vanilla
 
-The vanilla server has no modern forwarding. You need a server mod that adds it (several exist for the common mod loaders) and the same secret in its config, plus `online-mode=false` in `server.properties`.
+The vanilla server has no modern forwarding. You need a server mod that adds it (several exist for the common mod loaders) and the same secret in its config, plus `online-mode=false` in `server.properties`. Give such a server `engine: generic` in `pumboprox.yml`.
 
 Without a mod, a vanilla server on the proxy's own machine can use the built-in profile `none` (`servers.<name>.forwarding: none`, with `server-ip=127.0.0.1` and `online-mode=false`). Such a server checks nobody: a forwarder or tunnel on 127.0.0.1 in front of a remote server defeats the rule, and the proxy cannot see it; on a machine with other users, any of them can join it under any name. It sees the proxy's address and an offline UUID, so it is not for servers with PumboBridge.
 

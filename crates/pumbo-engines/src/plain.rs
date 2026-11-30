@@ -14,12 +14,16 @@ pub struct Plain {
     name: &'static str,
     /// The `minecraft:brand` its servers send, exactly.
     brand: Option<&'static str>,
+    /// The forwarding modes its servers take.
+    forwarding: &'static [&'static str],
 }
 
 pub fn vanilla() -> Arc<dyn EngineAdapter> {
     Arc::new(Plain {
         name: crate::VANILLA,
         brand: Some("vanilla"),
+        // No modern forwarding without a mod.
+        forwarding: &["none"],
     })
 }
 
@@ -27,6 +31,7 @@ pub fn paper() -> Arc<dyn EngineAdapter> {
     Arc::new(Plain {
         name: crate::PAPER,
         brand: Some("Paper"),
+        forwarding: &["modern", "none"],
     })
 }
 
@@ -34,6 +39,9 @@ pub fn generic() -> Arc<dyn EngineAdapter> {
     Arc::new(Plain {
         name: crate::GENERIC,
         brand: None,
+        // A server too old for Pumpkin's adapter lands here, so it takes all
+        // that Pumpkin takes: the protocol alone never changes the check.
+        forwarding: crate::pumpkin::FORWARDING,
     })
 }
 
@@ -48,6 +56,7 @@ impl EngineAdapter for Plain {
         BackendDefaults {
             signed_chat_cancel: SignedChatCancel::Kick,
             chat_session_forwarding: true,
+            forwarding: self.forwarding,
         }
     }
 
@@ -64,6 +73,28 @@ mod tests {
     use pumbo_protocol::ProtocolVersion;
 
     use super::*;
+
+    fn modes(adapter: &Arc<dyn EngineAdapter>) -> &'static [&'static str] {
+        let engine = EngineRef {
+            name: adapter.name().into(),
+            version: None,
+        };
+        adapter.defaults(&engine).forwarding
+    }
+
+    #[test]
+    fn generic_takes_all_that_pumpkin_takes() {
+        let generic = modes(&generic());
+        for mode in crate::pumpkin::FORWARDING {
+            assert!(generic.contains(mode), "{mode}");
+        }
+        assert_eq!(modes(&paper()), ["modern", "none"]);
+    }
+
+    #[test]
+    fn vanilla_takes_none_only() {
+        assert_eq!(modes(&vanilla()), ["none"]);
+    }
 
     #[test]
     fn plain_servers_kick_and_repair_nothing() {

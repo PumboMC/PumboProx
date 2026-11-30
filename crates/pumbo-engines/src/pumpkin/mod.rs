@@ -19,6 +19,9 @@ pub fn adapter() -> Arc<dyn EngineAdapter> {
     Arc::new(PumpkinAdapter)
 }
 
+/// Pumpkin takes modern forwarding; any server can run without forwarding.
+pub const FORWARDING: &[&str] = &["modern", "none"];
+
 impl EngineAdapter for PumpkinAdapter {
     fn name(&self) -> &str {
         crate::PUMPKIN
@@ -30,6 +33,7 @@ impl EngineAdapter for PumpkinAdapter {
         BackendDefaults {
             signed_chat_cancel: SignedChatCancel::Drop,
             chat_session_forwarding: true,
+            forwarding: FORWARDING,
         }
     }
 
@@ -77,7 +81,16 @@ mod tests {
             BackendDefaults {
                 signed_chat_cancel: SignedChatCancel::Drop,
                 chat_session_forwarding: true,
+                forwarding: &["modern", "none"],
             }
+        );
+    }
+
+    #[test]
+    fn pumpkin_takes_modern_and_none() {
+        assert_eq!(
+            PumpkinAdapter.defaults(&pumpkin()).forwarding,
+            ["modern", "none"]
         );
     }
 }

@@ -19,7 +19,7 @@ use crate::server::Proxy;
 mod forwarding;
 pub use forwarding::{
     DEFAULT_PROFILE, Forwarding, NO_FORWARDING, forwarding_changes, forwarding_files,
-    forwarding_lines,
+    forwarding_lines, forwarding_mismatches, forwarding_refused,
 };
 
 /// Registry with every module compiled into the binary. A new module (e.g. a
@@ -252,6 +252,25 @@ pub fn build_keeping(
         plain: (reg.engines.get(NO_ENGINE)?)(),
         adapters,
     };
+    // A server whose entry names its engine must be on a mode that engine
+    // takes; the profile never follows the engine.
+    for (name, s) in &cfg.servers {
+        let Some(declared) = &s.engine else {
+            continue;
+        };
+        // An unknown name is refused by `Runtime::build` with its own text.
+        let Some(adapter) = engines.adapter(&declared.name) else {
+            continue;
+        };
+        let local = forwarding::on_this_machine(&s.address);
+        let mode = forwarding.of(name).name();
+        if let Some(message) = forwarding_refused(name, local, &**adapter, declared, mode) {
+            return Err(ModuleError::Config {
+                name: "forwarding".into(),
+                message,
+            });
+        }
+    }
     Ok(Modules {
         forwarding,
         selector,
@@ -303,10 +322,12 @@ mod tests {
     const STRICT: BackendDefaults = BackendDefaults {
         signed_chat_cancel: SignedChatCancel::Kick,
         chat_session_forwarding: false,
+        forwarding: &["modern", "none"],
     };
     const LOOSE: BackendDefaults = BackendDefaults {
         signed_chat_cancel: SignedChatCancel::Drop,
         chat_session_forwarding: true,
+        forwarding: &["modern", "none"],
     };
 
     fn engine(d: BackendDefaults) -> ServerEngine {
