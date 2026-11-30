@@ -8,7 +8,7 @@ How to keep PumboProx running on a server: the servers behind it, a system servi
 
 ## Servers behind the proxy
 
-Every server behind the proxy needs modern forwarding with the secret from `forwarding.secret`, and should listen on `127.0.0.1` or a private address only. Anyone who reaches the server directly can join it under any name.
+Every server behind the proxy needs modern forwarding with the secret of its forwarding profile (`forwarding.secret` unless you set up profiles, see [`forwarding-profiles`](configuration.md#forwarding-profiles)), and should listen on `127.0.0.1` or a private address only. Anyone who reaches the server directly can join it under any name.
 
 ### Pumpkin
 
@@ -41,6 +41,18 @@ In `pumboprox.yml`, leave `protocol` out: the proxy asks the server for its vers
 ### Vanilla
 
 The vanilla server has no modern forwarding. You need a server mod that adds it (several exist for the common mod loaders) and the same secret in its config, plus `online-mode=false` in `server.properties`.
+
+Without a mod, a vanilla server on the proxy's own machine can use the built-in profile `none` (`servers.<name>.forwarding: none`, with `server-ip=127.0.0.1` and `online-mode=false`). Such a server checks nobody: a forwarder or tunnel on 127.0.0.1 in front of a remote server defeats the rule, and the proxy cannot see it; on a machine with other users, any of them can join it under any name. It sees the proxy's address and an offline UUID, so it is not for servers with PumboBridge.
+
+### Changing a forwarding secret
+
+One server at a time, with a profile:
+
+1. Add a profile to `forwarding-profiles` and `reload`: the proxy creates its secret file (`forwarding-<name>.secret`) with a new secret.
+2. For each server: put the new secret into its config, then set `servers.<name>.forwarding` to the new profile and `reload`. Players on it stay; its next logins use the new secret.
+3. When every server is on the new profile, make the new secret the default: copy the profile's secret file over `forwarding.secret`, remove `forwarding` from the servers and the profile from `forwarding-profiles`, and `reload`. Until then servers without the key, and new servers the proxy creates, still get the old secret; servers the proxy created earlier need the new secret in their `pumpkin.toml` at this step.
+
+A secret changed in its file takes effect on `reload` or a restart. A server the proxy created before the change keeps the old secret in its `pumpkin.toml` (`secret` under `[networking.proxy.velocity]`); change it there.
 
 Servers older than Minecraft 1.21 are not supported.
 
@@ -132,6 +144,7 @@ Back up these, all next to `pumboprox.yml` unless you moved them:
 | --- | --- |
 | `pumboprox.yml` | The config |
 | `forwarding.secret` | The secret every server checks |
+| `forwarding-*.secret` | The secrets of the forwarding profiles |
 | `bridge.key` | The key every PumboBridge has |
 | `permissions.yml` | Permissions, when the proxy keeps them itself |
 | `plugins/` | The plugins, their configs and `plugins/data/` with their data (accounts, bans, ranks) |

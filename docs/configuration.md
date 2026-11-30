@@ -24,7 +24,7 @@ Times are in milliseconds unless the key says otherwise (`-secs`, `-seconds`). T
 
 ## Contents
 
-[listener](#listener) · [status](#status) · [versions](#versions) · [login](#login) · [authentication](#authentication) · [forwarding](#forwarding) · [servers](#servers) · [routing](#routing) · [forced-hosts](#forced-hosts) · [translation](#translation) · [storage](#storage) · [limits](#limits) · [logging](#logging) · [switching](#switching) · [commands](#commands) · [plugin-messages](#plugin-messages) · [messaging-channel](#messaging-channel) · [messages](#messages) · [virtual](#virtual) · [tab](#tab) · [pumbox](#pumbox) · [bridge](#bridge) · [managed-servers](#managed-servers) · [plugins](#plugins) · [services](#services) · [permissions](#permissions) · [placeholders](#placeholders) · [server-group](#server-group) · [style](#style)
+[listener](#listener) · [status](#status) · [versions](#versions) · [login](#login) · [authentication](#authentication) · [forwarding](#forwarding) · [forwarding-profiles](#forwarding-profiles) · [servers](#servers) · [routing](#routing) · [forced-hosts](#forced-hosts) · [translation](#translation) · [storage](#storage) · [limits](#limits) · [logging](#logging) · [switching](#switching) · [commands](#commands) · [plugin-messages](#plugin-messages) · [messaging-channel](#messaging-channel) · [messages](#messages) · [virtual](#virtual) · [tab](#tab) · [pumbox](#pumbox) · [bridge](#bridge) · [managed-servers](#managed-servers) · [plugins](#plugins) · [services](#services) · [permissions](#permissions) · [placeholders](#placeholders) · [server-group](#server-group) · [style](#style)
 
 ## listener
 
@@ -100,7 +100,39 @@ How the proxy tells a server the player's real name, UUID, skin and address.
 | `secret-file` | `forwarding.secret` | File with the secret (`modern`). A missing file is created with a random secret at start (`check-config` only says so); on Linux and macOS it must not be readable by other users (mode `0600`) | reload |
 | `secret-env` | not set | Name of an environment variable holding the secret; wins over `secret-file` | reload |
 
-Every server needs the same secret: see [Your own Pumpkin servers](getting-started.md#your-own-pumpkin-servers). Servers created by the proxy get it on their own.
+Every server needs the secret of its profile. This section is the profile `default`, which a server uses unless it names another; see [`forwarding-profiles`](#forwarding-profiles) and [Your own Pumpkin servers](getting-started.md#your-own-pumpkin-servers). Servers created by the proxy get the secret of `default` on their own.
+
+## forwarding-profiles
+
+More ways to hand a player over, each with its own mode and secret. A server picks one with [`servers.<name>.forwarding`](#servers). The `forwarding` section is the profile `default`, and the profile `none` is built in.
+
+```yaml
+forwarding:
+  mode: modern
+  secret-file: forwarding.secret
+
+forwarding-profiles:
+  test:
+    mode: modern          # its secret is in forwarding-test.secret
+  partner:
+    mode: modern
+    secret-env: PARTNER_FORWARDING_SECRET
+
+servers:
+  lobby: { address: "127.0.0.1:25701" }
+  staging: { address: "127.0.0.1:25702", forwarding: test }
+  creative: { address: "127.0.0.1:25703", forwarding: none }
+```
+
+| Key | Default | Description | Applies |
+| --- | --- | --- | --- |
+| `<name>.mode` | `modern` | Like `forwarding.mode` | reload |
+| `<name>.secret-file` | `forwarding-<name>.secret` | Like `forwarding.secret-file`. A missing file is created with a random secret at start and on `reload`, also for a profile no server uses; `check-config` only says so (`… does not exist yet; the first start creates it`), so a typo in a profile name shows before the start | reload |
+| `<name>.secret-env` | not set | Like `forwarding.secret-env` | reload |
+
+A profile name has lower-case letters, digits and `-`, at most 32 of them. `default` and `none` are taken. `check-config` lists every profile with its mode and its servers, never a secret. Two profiles with the same secret give a warning at start, on `reload` and in `check-config`: a leak of one opens the servers of both.
+
+A server on `none` checks nobody. It has to listen on 127.0.0.1 only. A forwarder or tunnel on 127.0.0.1 in front of a remote server defeats this rule, and the proxy cannot see it. On a machine with other users, any of them can join such a server under any name. The server sees the proxy's address and an offline UUID, so it is not for servers with PumboBridge: permissions and plugin data would not match the player.
 
 ## servers
 
@@ -122,6 +154,7 @@ servers:
 | `protocol` | `auto` | `auto`: the proxy asks the server for its version (see [`detection`](#detection)). A protocol number (`777`) or a release (`"26.3"`): used until the server answers something else this build knows; then the answer wins, with a warning. `any`: the server takes several client versions itself, every client joins it with its own version and the proxy never asks. Until a server with `auto` answers it is treated like `any`. With the version known the proxy can translate older clients for the server, and a client version no server takes is refused at the login | reload |
 | `chat-session-forwarding` | depends on the engine: `true` for every engine today | Pass the client's chat session to the server. `false`: the server treats all chat as unsigned | reload |
 | `signed-chat-cancel` | depends on the engine: `drop` on Pumpkin, `kick` on Paper, vanilla and `generic` | What happens when a plugin cancels a signed chat message on this server. `drop`: the message is dropped and the player stays. `kick`: the player is disconnected with `messages.signed-chat-blocked`. Vanilla and Paper reject every later signed message after a dropped one until the player reconnects; Pumpkin does not check | reload |
+| `forwarding` | `default` | The forwarding profile for logins to this server: `default`, `none` or a name of [`forwarding-profiles`](#forwarding-profiles). A name the file does not define stops the start | reload |
 | `allow-public` | `false` | Accept an `address` outside private networks anyway. Use it only when the connection is protected some other way | reload |
 | `allow-transfers` | `false` | Pass the server's `transfer` packets on to the client. Without it a transfer to another server of the network becomes a normal switch and any other transfer is dropped. Such a server also uses the player's own cookies in configuration and play, which go with a transfer; a cookie it asks for while the player logs in to it comes back empty, as the client is past its own login then. Any other server gets cookies the proxy keeps for it alone during the session | reload |
 
