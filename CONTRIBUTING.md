@@ -8,7 +8,7 @@ Found a security problem? Don't open an issue, see [SECURITY.md](SECURITY.md).
 
 | | For |
 | --- | --- |
-| **Rust stable** (1.96 or newer) with the `wasm32-wasip2` target | everything: `rustup target add wasm32-wasip2` (the SDK, the example plugin and the plugins the host tests load are WebAssembly) |
+| **Rust** through [rustup](https://rustup.rs) | everything: `rust-toolchain.toml` pins the version and the `wasm32-wasip2` target, and rustup installs both on the first build (the SDK, the example plugin and the plugins the host tests load are WebAssembly); without rustup, any Rust from 1.96 builds the proxy |
 | [`cargo-deny`](https://github.com/EmbarkStudios/cargo-deny) | the license and source check of `tools/ci-local.sh` (`cargo install cargo-deny --locked`) |
 | A [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin) server binary | the local test network and the tests against Pumpkin |
 | zig and [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild) (optional) | Linux builds from macOS or another Linux (`tools/build-linux.sh`), the way the release does them |

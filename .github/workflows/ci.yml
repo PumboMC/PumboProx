@@ -25,10 +25,7 @@ env:
   RUSTFLAGS: -D warnings
   # Without debug info in test builds; with it the runner disk fills up.
   CARGO_PROFILE_DEV_DEBUG: 0
-  # A new Rust brings new lints, so it comes in its own update, not on every branch at once.
-  # renovate: datasource=github-releases depName=rust-lang/rust
-  RUST_VERSION: 1.99.0
-  # Fuzz targets need nightly; a dated one, for the same reason.
+  # Fuzz targets need nightly; a dated one, so that a new nightly comes in its own update.
   RUST_NIGHTLY: nightly-2026-10-07
   # renovate: datasource=crate depName=cargo-deny
   CARGO_DENY_VERSION: 0.20.2
@@ -42,10 +39,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The version, components and targets come from rust-toolchain.toml.
       - name: Rust
-        run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal -c rustfmt,clippy -t wasm32-wasip2
-          rustup default "$RUST_VERSION"
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: cargo-deny
         run: cargo install cargo-deny --locked --version "$CARGO_DENY_VERSION"
@@ -89,9 +85,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust
-        run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal -t wasm32-wasip2
-          rustup default "$RUST_VERSION"
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Tests
         run: |
@@ -114,9 +108,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust
-        run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal -t wasm32-wasip2
-          rustup default "$RUST_VERSION"
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --locked -p pumbo-protocol
       - run: cargo test --locked -p pumbo-prox --lib --test config --test e2e
@@ -131,9 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust
-        run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal
-          rustup default "$RUST_VERSION"
+        run: rustup toolchain install
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
