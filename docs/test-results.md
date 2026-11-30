@@ -189,3 +189,27 @@ Size of `target/release/pumboprox` from `cargo build --release --locked -p pumbo
 ## Files over 800 lines split into modules
 
 The 24 `.rs` files over 800 lines became folders of smaller files, each move on its own with no change in behaviour. `bash tools/ci-local.sh` on 2026-11-10, aarch64-apple-darwin, Mac16,8: every step passes (text, scripts, fmt, clippy, test, deny, build-aws-lc, fuzz-build) in 16 min 0 s; the test step ran 1,008 tests, 0 failed, 28 ignored. Before and after each move the test list of the crate (`cargo test -p <crate> -- --list`) has the same count and the same test names; tests now in a module of their test binary carry the module in the full name (`login::status_and_legacy_ping`).
+
+## Forwarding profiles
+
+`forwarding-profiles` and `servers.<name>.forwarding` give each server its own forwarding mode and secret. Release builds of 2026-11-11, aarch64-apple-darwin, Mac16,8, macOS 27, on mains power, on a loaded machine (load average with each measurement). Before is the commit before the profiles, after the one that lets engines list the forwarding modes they take.
+
+### Start and memory without players
+
+`pumboprox run` in a fresh folder with the bridge and managed servers off and no servers, listening on 127.0.0.1, its secret files written beforehand. Start: process start to the first accepted connection, polled every 2 ms. Memory: `phys_footprint` 5 s after the start. Five rounds per case, the order of the two builds random in each round.
+
+| case | start before, median (runs) | after | memory before | after |
+|---|---|---|---|---|
+| one `forwarding` section | 102.6 ms (53.2 to 127.1) | 54.0 ms (42.7 to 109.1) | 4,080 to 4,256 KB | 4,032 to 4,208 KB |
+| three more profiles, each with its own secret file | 66.6 ms (41.1 to 85.3) | 68.8 ms (44.1 to 75.7) | 4,064 to 4,160 KB | 3,984 to 4,256 KB |
+
+Load average 9.3 to 6.6 in the first case and 6.2 to 5.1 in the second. The build before skips `forwarding-profiles` as an unknown key and reads one secret file; the build after reads four. Both differences lie within the spread of five runs at this load: the three extra secret files cost no time or memory that shows.
+
+### Binary size
+
+Size of `target/release/pumboprox` from `cargo build --release --locked -p pumbo-prox`.
+
+| build | before | after | change |
+|---|---|---|---|
+| default features | 33,987,120 | 34,065,216 | +0.23% |
+| `--no-default-features` | 33,388,496 | 33,466,400 | +0.23% |
