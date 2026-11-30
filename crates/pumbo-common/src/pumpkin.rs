@@ -226,6 +226,443 @@ pub const PUMBO_NODES: &[&str] = &[
     "tabasco:toggle.others",
 ];
 
+/// Nodes of the plugins published on the Pumpkin Market (2026-11-13), as each
+/// plugin spells them: Pumpkin compares nodes exactly, so `GourdPerms:admin`
+/// set as `gourdperms:admin` does nothing. Read from the released file of the
+/// version named with each plugin; without wildcards, the nodes a config adds
+/// and nodes with a space, which no Pumbo command can name. A command node
+/// given without a namespace stands as Pumpkin checks it, under the plugin's
+/// name. A node of a plugin that is not installed is harmless.
+pub const MARKET_NODES: &[&str] = &[
+    // Ace Plasmo 0.1.0
+    "ace-plasmo:activation.proximity",
+    "ace-plasmo:allow_freecam",
+    "ace-plasmo:command.list",
+    "ace-plasmo:command.reconnect",
+    // Ace SRV 0.1.0
+    "ace-srv:command.admin",
+    "ace-srv:command.discord",
+    "ace-srv:command.link",
+    // AntiVPN 0.4.3
+    "AntiVPN:update_lists",
+    "AntiVPN:whitelisted",
+    // BadPumpkin 0.0.1
+    "BadPumpkin:command.badapple",
+    // ChamiEssentials 0.1.1
+    "chami_essentials:feed",
+    "chami_essentials:fly",
+    "chami_essentials:gamemode",
+    "chami_essentials:heal",
+    "chami_essentials:home",
+    // ClearLag 0.1.3
+    "ClearLag:clearlag.use",
+    // ConcelareEconomy 0.2.0
+    "ConcelareEconomy:command.Admin",
+    "ConcelareEconomy:command.balance",
+    "ConcelareEconomy:command.pay",
+    // confluxmap 0.1.2
+    "confluxmap-pumpkin:cfm.use",
+    // Control That Speed! 0.1.1
+    "ControlThatSpeed:command.speed",
+    // dChat 0.1.0
+    "dchat:admin",
+    "dchat:color",
+    "dchat:info",
+    // dHolo 0.1.0
+    "dholo:admin",
+    "dholo:info",
+    // DistantHorizonsSupportPumpkin 0.1.1
+    "DistantHorizonsSupportPumpkin:command.dhs",
+    // dMOTD 0.1.0
+    "dmotd:admin",
+    "dmotd:info",
+    // dPlaceholder 0.1.0
+    "dplaceholder:admin",
+    "dplaceholder:use",
+    // dTab 0.1.0
+    "dtab:admin",
+    "dtab:info",
+    // DynamicLightsPumpkin 0.1.0
+    "DynamicLightsPumpkin:command.dynamiclights",
+    // E 1.0.0
+    "e:e",
+    // EconomyGolem 1.1.1
+    "EconomyGolem:command.balance",
+    "EconomyGolem:command.pay",
+    // EpicRTP 0.1.0
+    "epic-rtp:bypass-cooldown",
+    "epic-rtp:reload",
+    "epic-rtp:use",
+    // Fly Command 1.1.4
+    "fly_command:fly_command",
+    // / Freeze! 0.1.0
+    "slashfreeze:freeze",
+    // GourdPerms 1.4.1
+    "GourdPerms:admin",
+    "GourdPerms:chat_formatting",
+    // GourdRTP 0.3.4
+    "GourdRTP:rtp",
+    // headfx 0.1.0
+    "headfx:command.use",
+    // Jinxcore 1.1.0
+    "jinxcore:admin",
+    "jinxcore:anticheat",
+    "jinxcore:antivpn",
+    "jinxcore:chat",
+    "jinxcore:help",
+    "jinxcore:home",
+    "jinxcore:home.delete",
+    "jinxcore:home.limit.view",
+    "jinxcore:home.list",
+    "jinxcore:home.set",
+    "jinxcore:home.use",
+    "jinxcore:homes.limit.1",
+    "jinxcore:homes.limit.10",
+    "jinxcore:homes.limit.3",
+    "jinxcore:homes.limit.5",
+    "jinxcore:homes.unlimited",
+    "jinxcore:moderation",
+    "jinxcore:perms",
+    "jinxcore:player",
+    "jinxcore:spawn",
+    "jinxcore:teleport",
+    "jinxcore:world",
+    // Kits 1.1.0
+    "kits:reload",
+    "kits:use",
+    // landclaim-rs 0.1.5
+    "landclaim:abandonclaim",
+    "landclaim:admin",
+    "landclaim:buyclaimblocks",
+    "landclaim:claim",
+    "landclaim:claimexplosions",
+    "landclaim:claimlist",
+    "landclaim:help",
+    "landclaim:sellclaimblocks",
+    "landclaim:subdivide",
+    "landclaim:transferclaim",
+    "landclaim:trapped",
+    "landclaim:trust",
+    "landclaim:trustlist",
+    "landclaim:untrust",
+    // Melon 0.1.0
+    "melon:back.use",
+    "melon:bottom.use",
+    "melon:broadcast.use",
+    "melon:compass.use",
+    "melon:delwarp.use",
+    "melon:feed.use",
+    "melon:fly.use",
+    "melon:flyspeed.use",
+    "melon:gamemode.adventure",
+    "melon:gamemode.creative",
+    "melon:gamemode.spectator",
+    "melon:gamemode.survival",
+    "melon:gamemode.use",
+    "melon:getpos.use",
+    "melon:heal.use",
+    "melon:help.use",
+    "melon:invsee.use",
+    "melon:list.use",
+    "melon:more.use",
+    "melon:motd.use",
+    "melon:mute.use",
+    "melon:ping.use",
+    "melon:playtime.use",
+    "melon:reload.use",
+    "melon:removeall.use",
+    "melon:rename.use",
+    "melon:setspawn.use",
+    "melon:setwarp.use",
+    "melon:spawn.use",
+    "melon:top.use",
+    "melon:tpall.use",
+    "melon:tphere.use",
+    "melon:warp.use",
+    // Multiversion 0.4.2
+    "multiversion:update",
+    // /Nightvision v0.3.0
+    "slashnv:nv",
+    // No Darkness 1.0.3
+    "NoDarkness:command.luz",
+    // ParkourPro Lite 1.1.0-Beta
+    "parkourpro-lite:admin",
+    "parkourpro-lite:use",
+    // Pebble Aeronautics 0.3.0
+    "physics:admin",
+    "physics:use",
+    // Perfmon 0.3.2
+    "perfmon:perf",
+    // Ping 1.4.0
+    "PumpkinPing:command.ping",
+    "PumpkinPing:command.ping.other",
+    // Pisual 0.1.1
+    "Pisual:admin",
+    // PlasmoPumpkin 0.2.1
+    "plasmo-voice:pv.mute",
+    "plasmo-voice:pv.mutelist",
+    "plasmo-voice:pv.unmute",
+    "pv.allow_freecam",
+    // Player Count 1.1.0
+    "PlayerCountPlugin:playercount",
+    // PLua 1.0.2
+    "plua:command.plua",
+    // pMultiWorld 1.0.0
+    "pMultiWorld:command.create",
+    "pMultiWorld:command.delete",
+    "pMultiWorld:command.info",
+    "pMultiWorld:command.list",
+    "pMultiWorld:command.setspawn",
+    "pMultiWorld:command.tp",
+    // pPing 1.0.0
+    "pPing:command.ping",
+    "pPing:command.ping.other",
+    // pSpawn 1.0.0
+    "pSpawn:command.delspawn",
+    "pSpawn:command.info",
+    "pSpawn:command.setspawn",
+    "pSpawn:command.spawn",
+    "pSpawn:command.spawn.other",
+    // PumpChat 1.2.0
+    "pumpchat:admin",
+    "pumpchat:click",
+    "pumpchat:color",
+    "pumpchat:command.broadcast",
+    "pumpchat:command.msg",
+    "pumpchat:command.rank",
+    "pumpchat:command.reload",
+    "pumpchat:command.reply",
+    "pumpchat:decoration",
+    "pumpchat:format",
+    "pumpchat:gradient",
+    "pumpchat:hex",
+    "pumpchat:hover",
+    "pumpchat:newline",
+    "pumpchat:reset",
+    // Pumpkin Pulse 1.0.0
+    "pulse:command",
+    // Pumpkin+ 0.0.5
+    "pumpkinplus:command.condense",
+    "pumpkinplus:command.locator",
+    "pumpkinplus:command.nickname",
+    "pumpkinplus:command.uncondense",
+    "pumpkinplus:enderchest.use",
+    "pumpkinplus:head.drop",
+    "pumpkinplus:openable.knock",
+    "pumpkinplus:openable.sync",
+    "pumpkinplus:silence.use",
+    "pumpkinplus:tameable.transfer",
+    "pumpkinplus:xp.bottle",
+    // PumpkinAuth 0.4.0
+    "PumpkinAuth:command.auth",
+    // Pumpkinetica 0.3.0
+    "pumpkinetica:command.schematic",
+    // PumpkinPIE 0.2.5
+    "PumpkinPIE:use",
+    // PumpkinStaff 0.2.1
+    "PumpkinStaff:command.create",
+    "PumpkinStaff:command.fly",
+    "PumpkinStaff:command.freeze",
+    "PumpkinStaff:command.god",
+    "PumpkinStaff:command.login",
+    "PumpkinStaff:command.nickname",
+    "PumpkinStaff:command.remove",
+    "PumpkinStaff:command.speed",
+    "PumpkinStaff:command.staffchat",
+    "PumpkinStaff:command.unfreeze",
+    "PumpkinStaff:command.vanish",
+    // PumpkinTAB 0.2.4
+    "PumpkinTAB:use",
+    // PumpkinVoice 1.2.0
+    "pumpkin_voice:command.voicechat",
+    "pumpkin_voice:groups",
+    "pumpkin_voice:listen",
+    "pumpkin_voice:speak",
+    // PumpScripts 1.0.1
+    "PumpScripts:admin",
+    // PumWorld 0.0.2
+    "PumWorld:admin",
+    "PumWorld:tp",
+    // PVault 1.0.7
+    "PVault:command.balance",
+    "PVault:command.balance.other",
+    "PVault:command.eco",
+    "PVault:command.pay",
+    // PVeinminer 0.1.1
+    "pveinminer:reload",
+    // RedstoneReboot 1.6.7
+    "RedstoneReboot:redstonereboot.use",
+    // Rewardkin 1.0.0
+    "rewardkin:ignoreVote",
+    "rewardkin:reload",
+    // RookPerms 1.0.0
+    "RookPerms:command.manage",
+    // RookTAB 1.0.0
+    "RookTAB:command.manage",
+    // rpumpkin 0.0.3
+    "rpumpkin:command.book",
+    "rpumpkin:command.job",
+    "rpumpkin:command.rp",
+    "rpumpkin:command.sheet",
+    // RustPerms 1.0.3
+    "RustPerms:rustperms.admin",
+    // RVanish Plugin 1.0.1
+    "Vanish:vanish.other",
+    "Vanish:vanish.see",
+    "Vanish:vanish.use",
+    // Simple Homes 1.0.0
+    "simple-homes:command.home",
+    // SimpleHolograms 1.0
+    "SimpleHolograms:admin",
+    "SimpleHolograms:command",
+    "SimpleHolograms:hologram.create",
+    "SimpleHolograms:hologram.edit.insert_after",
+    "SimpleHolograms:hologram.edit.insert_before",
+    "SimpleHolograms:hologram.edit.line.add",
+    "SimpleHolograms:hologram.edit.line.remove",
+    "SimpleHolograms:hologram.edit.move_here",
+    "SimpleHolograms:hologram.edit.move_to",
+    "SimpleHolograms:hologram.info",
+    "SimpleHolograms:hologram.line.set",
+    "SimpleHolograms:hologram.list",
+    "SimpleHolograms:hologram.remove",
+    // SimpleLang 0.2.2
+    "simplelang:command.lang",
+    "simplelang:reload",
+    // SimpleRT 1.0.0
+    "SimpleRT:admin",
+    // SkipNight 1.0.0
+    "SkipNight:cancel",
+    "SkipNight:reload",
+    "SkipNight:stats",
+    "SkipNight:vote",
+    "SkipNight:vote.no",
+    "SkipNight:vote.yes",
+    // SpeedControl 1.0.0
+    "SpeedControl:command.attackspeed",
+    "SpeedControl:command.elytraspeed",
+    "SpeedControl:command.flyspeed",
+    "SpeedControl:command.miningspeed",
+    "SpeedControl:command.mountspeed",
+    "SpeedControl:command.reload",
+    "SpeedControl:command.sneakspeed",
+    "SpeedControl:command.speed",
+    "SpeedControl:command.swimspeed",
+    "SpeedControl:command.walkspeed",
+    // Spript 0.1.1
+    "Spript:spript",
+    // StressBots Pumpkin 1.0.0
+    "better-stressbots:use",
+    // sweeperboom 0.1.0
+    "sweeperboom:command.play",
+    // Tabby 0.2.0
+    "tabby:tabby",
+    // TinyAC 3.3.13
+    "tinyac:alert",
+    "tinyac:command.ban",
+    "tinyac:command.inspect",
+    "tinyac:command.kick",
+    "tinyac:command.link",
+    "tinyac:command.privacy",
+    "tinyac:command.report",
+    "tinyac:notify.setup",
+    "tinyac:notify.update",
+    // TinyTPA 0.2.2
+    "tinytpa:info",
+    "tinytpa:tpa",
+    // TPSBar 0.3+0.2.1
+    "tpsbar:command.toggle",
+    // two048 0.1.1
+    "two048:command.play",
+    // UPnPumpkin 0.1.0
+    "UPnPumpkin:command.upnp",
+    // vcEdit 0.3.6
+    "vcEdit:command",
+    "vcedit.admin",
+    "vcedit.clipboard",
+    "vcedit.info",
+    "vcedit.reload",
+    "vcedit.schem",
+    "vcedit.selection",
+    "vcedit.undo",
+    "vcedit.wand",
+    // vcGuard 0.3.6
+    "vcGuard:command",
+    "vcguard.admin",
+    "vcguard.bypass",
+    "vcguard.claim",
+    "vcguard.define",
+    "vcguard.flag",
+    "vcguard.region",
+    "vcguard.reload",
+    "vcguard.remove",
+    // vcPerms 0.8.5
+    "vcPerms:command",
+    // VEssentials 1.2.7
+    "vessentials:command.afk",
+    "vessentials:command.back",
+    "vessentials:command.delhome",
+    "vessentials:command.fly",
+    "vessentials:command.flyspeed",
+    "vessentials:command.home",
+    "vessentials:command.listhomes",
+    "vessentials:command.sethome",
+    // VoteMe 0.1.0
+    "voteme:admin",
+    "voteme:vote",
+    // Waypoints 0.1.0
+    "Waypoints:command.admin",
+    "Waypoints:command.use",
+    // WorldEdit 0.1.0
+    "WorldEdit:clipboard",
+    "WorldEdit:edit",
+    "WorldEdit:history",
+    "WorldEdit:info",
+    "WorldEdit:limit",
+    "WorldEdit:selection",
+    "WorldEdit:shape",
+    "WorldEdit:use",
+    // WorldPumpkin 0.1.0
+    "WorldPumpkin:command.move",
+    "WorldPumpkin:command.pos",
+    "WorldPumpkin:command.redo",
+    "WorldPumpkin:command.reload",
+    "WorldPumpkin:command.replace",
+    "WorldPumpkin:command.set",
+    "WorldPumpkin:command.status",
+    "WorldPumpkin:command.undo",
+    "WorldPumpkin:command.walls",
+    "WorldPumpkin:limit.bypass",
+    "WorldPumpkin:update.notify",
+    // XeItems 1.0.3
+    "XeItems:ability",
+    "XeItems:admin",
+    "XeItems:amount",
+    "XeItems:attribute",
+    "XeItems:clone",
+    "XeItems:command",
+    "XeItems:create",
+    "XeItems:delete",
+    "XeItems:drop",
+    "XeItems:edit",
+    "XeItems:enchant",
+    "XeItems:export",
+    "XeItems:fromhand",
+    "XeItems:give",
+    "XeItems:import",
+    "XeItems:info",
+    "XeItems:list",
+    "XeItems:lore",
+    "XeItems:material",
+    "XeItems:name",
+    "XeItems:progress",
+    "XeItems:progression",
+    "XeItems:recipe",
+    "XeItems:reload",
+    "XeItems:set",
+    "XeItems:update",
+];
+
 /// Aliases Pumpkin 0.1.0-dev and 0.2.0 run without any permission check, with
 /// the node of their command and the operator level Pumpkin gives that node by
 /// default: an alias of a command whose root has no executor of its own gets no
@@ -358,6 +795,18 @@ mod tests {
         assert_eq!(u("execute run say tp"), None);
         assert_eq!(super::alias_op_level("minecraft:command.banip"), 3);
         assert_eq!(super::alias_op_level("minecraft:command.teleport"), 2);
+    }
+
+    #[test]
+    fn market_nodes_are_unique_and_fit_a_command() {
+        let known = super::COMMAND_NODES.iter().chain(super::PUMBO_NODES);
+        // PumboPerms keeps nodes in lower case and maps them back to these spellings.
+        let mut seen: std::collections::HashSet<String> = known.map(|n| n.to_lowercase()).collect();
+        for n in super::MARKET_NODES {
+            let fits = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':');
+            assert!(!n.is_empty() && n.bytes().all(fits) && n.matches(':').count() <= 1, "{n}");
+            assert!(seen.insert(n.to_lowercase()), "{n} twice");
+        }
     }
 
     #[test]
