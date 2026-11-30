@@ -17,7 +17,9 @@ use crate::config::{Config, ServerConfig};
 use crate::server::Proxy;
 
 mod forwarding;
-pub use forwarding::{DEFAULT_PROFILE, Forwarding, forwarding_files, forwarding_lines};
+pub use forwarding::{
+    DEFAULT_PROFILE, Forwarding, NO_FORWARDING, forwarding_files, forwarding_lines,
+};
 
 /// Registry with every module compiled into the binary. A new module (e.g. a
 /// Bedrock listener, another forwarding mode) is a new crate and one line here.
@@ -436,6 +438,7 @@ mod tests {
             signed_chat_cancel: cancel,
             allow_transfers: false,
             allow_public: false,
+            forwarding: None,
         };
         for (d, other) in [(STRICT, LOOSE), (LOOSE, STRICT)] {
             let e = engine(d);

@@ -139,6 +139,7 @@ pub fn backends(proxy: &Proxy, m: &Manager) -> BTreeMap<String, ServerConfig> {
                 signed_chat_cancel: None,
                 allow_transfers: false,
                 allow_public: false,
+                forwarding: None,
             };
             (name, backend)
         })

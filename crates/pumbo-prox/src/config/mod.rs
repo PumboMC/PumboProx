@@ -423,6 +423,23 @@ impl Config {
             if let Ok(ip) = host.parse::<IpAddr>() {
                 check_private(name, s, &[ip]).map_err(at)?;
             }
+            if let Some(p) = &s.forwarding
+                && p != "default"
+                && p != "none"
+                && !self.forwarding_profiles.contains_key(p)
+            {
+                let known: Vec<&str> = ["default", "none"]
+                    .into_iter()
+                    .chain(self.forwarding_profiles.keys().map(String::as_str))
+                    .collect();
+                return Err(ConfigError::key(
+                    &["servers", name, "forwarding"],
+                    format!(
+                        "server {name}: unknown forwarding profile {p} (known: {})",
+                        known.join(", ")
+                    ),
+                ));
+            }
             // Permission contexts name servers in lower case.
             if let Some(other) = lower.insert(name.to_ascii_lowercase(), name) {
                 return Err(ConfigError::key(

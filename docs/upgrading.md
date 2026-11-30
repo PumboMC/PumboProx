@@ -47,6 +47,7 @@ An older release may refuse a newer config. 0.2.5-beta refuses any file with `co
 - On Paper and vanilla servers, and on servers older than 26.2, a cancelled signed message now disconnects the player (`signed-chat-cancel: kick`) instead of breaking their chat. Set `signed-chat-cancel: drop` to go back. A fork of Paper needs `engine: paper` to get this.
 - A changed forwarding secret file takes effect on `reload` (or a restart), no longer when a managed server starts.
 - With `forwarding.mode: none`, a server name has to resolve to the proxy's own machine only; use 127.0.0.1 if the start now stops on it.
+- Forwarding profiles are optional; a config without them needs no change. An older release ignores `forwarding-profiles` and `servers.<name>.forwarding` with a warning and uses the `forwarding` section for every server, so a server on another profile refuses players there: remove both keys before going back.
 
 ## Moving a network to PumboProx
 

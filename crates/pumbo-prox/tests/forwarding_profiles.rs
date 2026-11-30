@@ -291,6 +291,114 @@ async fn a_player_joins_a_server_named_localhost() {
     p.close().await;
 }
 
+// ---------------------------------------------------------------- profiles
+
+/// `forwarding-profiles` with one profile `second` reading `file`.
+fn second(file: &Path) -> String {
+    format!(
+        "forwarding-profiles:\n  second:\n    secret-file: \"{}\"\n",
+        toml_path(file)
+    )
+}
+
+/// Two servers, each checking its own secret: `a` the default one, `b` the
+/// one of `second`, or of the default profile when `b_names` is false.
+async fn two_profiles(b_names: bool) -> (Arc<Mutex<Seen>>, Arc<Mutex<Seen>>) {
+    let (first, other) = (random_secret(), random_secret());
+    // Both tests of this pair run at once: folders of their own.
+    let (file_a, file_b) = (
+        secret_file(&random_secret(), &first),
+        secret_file(&random_secret(), &other),
+    );
+    let (a, seen_a) = checking_backend(Some(first)).await;
+    let (b, seen_b) = checking_backend(Some(other)).await;
+    let extra = if b_names { ", forwarding: second" } else { "" };
+    let cfg = network(&modern(&file_a), &[("a", a, ""), ("b", b, extra)]) + &second(&file_b);
+    let (_proxy, addr) = start_proxy_at(&cfg, None).await;
+    join(addr).await;
+    (seen_a, seen_b)
+}
+
+/// Each server gets the login signed with the secret of its profile.
+#[tokio::test(flavor = "multi_thread")]
+async fn each_server_is_handed_its_profiles_secret() {
+    let (a, b) = two_profiles(true).await;
+    for seen in [a, b] {
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.verified, ["Steve"], "{seen:?}");
+        assert_eq!((seen.bad_signature, seen.unanswered), (0, 0), "{seen:?}");
+    }
+}
+
+/// A server without the key gets the default profile, never another one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_secret_of_one_profile_does_not_open_another() {
+    let (_, b) = two_profiles(false).await;
+    let seen = b.lock().unwrap();
+    assert!(seen.verified.is_empty(), "{seen:?}");
+    assert_eq!((seen.bad_signature, seen.unanswered), (1, 0), "{seen:?}");
+}
+
+/// A server on `none` takes the player although the network forwards.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_on_none_takes_the_player_without_asking() {
+    let (lobby, _) = common::backend().await;
+    let file = secret_file("fp-on-none", &random_secret());
+    let cfg = format!(
+        "listener:\n  - bind: \"127.0.0.1:0\"\nlogin:\n  online-mode: false\nforwarding:\n{}\
+         servers:\n  lobby: {{ address: \"{lobby}\", forwarding: none }}\nrouting:\n  try: [lobby]\n",
+        modern(&file)
+    );
+    let (_proxy, addr) = start_proxy_at(&cfg, None).await;
+    let join = Player::join(addr, module(777), JoinOptions::new("Steve"));
+    let p = tokio::time::timeout(Duration::from_secs(15), join)
+        .await
+        .expect("the join ended")
+        .unwrap();
+    assert_eq!(p.logins[0].dimension, "minecraft:overworld");
+    p.close().await;
+}
+
+/// The rule for the mode without a check holds per server.
+#[test]
+fn none_is_refused_per_server_off_loopback() {
+    let build = |extra: &str| {
+        let missing = std::env::temp_dir().join(format!("pumbo-fp-per-{}", random_secret()));
+        let mut cfg = Config::parse(&format!(
+            "forwarding:\n  mode: modern\n  secret-file: \"{}\"\n\
+             servers:\n  x: {{ address: \"10.0.0.5:25701\"{extra} }}\n",
+            toml_path(&missing)
+        ))
+        .unwrap();
+        cfg.check_only = true;
+        Runtime::build(cfg)
+    };
+    let err = build(", forwarding: none").unwrap_err();
+    assert!(
+        err.contains("server x") && err.contains("\"none\""),
+        "{err}"
+    );
+    build("").unwrap();
+}
+
+/// A reload that names a profile for a server moves its logins there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reload_moves_a_server_to_another_profile() {
+    let (first, other) = (random_secret(), random_secret());
+    let file = secret_file("fp-move", &first);
+    let file_b = secret_file("fp-move-b", &other);
+    let (b, seen) = checking_backend(Some(other)).await;
+    let cfg = network(&modern(&file), &[("b", b, "")]) + &second(&file_b);
+    let (proxy, addr) = start_in_file(&file, &cfg).await;
+    join(addr).await;
+    assert_eq!(seen.lock().unwrap().bad_signature, 1);
+    let moved = network(&modern(&file), &[("b", b, ", forwarding: second")]) + &second(&file_b);
+    std::fs::write(file.with_file_name("pumboprox.yml"), moved).unwrap();
+    proxy.reload().unwrap();
+    join(addr).await;
+    assert_eq!(seen.lock().unwrap().verified, ["Steve"]);
+}
+
 // ---------------------------------------------------------------- secrets
 
 /// The text of a forwarding secret leaves its type only where a server's

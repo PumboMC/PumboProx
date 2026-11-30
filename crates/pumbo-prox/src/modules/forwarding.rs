@@ -12,13 +12,17 @@ use crate::server::Runtime;
 
 /// The profile every server gets that names none: the `forwarding` section.
 pub const DEFAULT_PROFILE: &str = "default";
+/// The built-in profile without forwarding.
+pub const NO_FORWARDING: &str = pumbo_forwarding::none::NAME;
 
 /// The forwarding profiles and the mode of every server.
 #[derive(Debug, Clone)]
 pub struct Forwarding {
     default: Arc<dyn ForwardingMode>,
-    /// `forwarding-profiles`.
+    /// `forwarding-profiles`, and `none` when a server names it.
     named: BTreeMap<String, Arc<dyn ForwardingMode>>,
+    /// The servers that name a profile: its name and its mode.
+    servers: BTreeMap<String, (String, Arc<dyn ForwardingMode>)>,
 }
 
 /// A section as its mode's factory gets it: without the proxy's own keys
@@ -54,12 +58,52 @@ impl Forwarding {
                 })?;
             named.insert(name.clone(), mode);
         }
-        Ok(Self { default, named })
+        let mut servers = BTreeMap::new();
+        for (server, s) in &cfg.servers {
+            let Some(p) = s.forwarding.as_deref().filter(|p| *p != DEFAULT_PROFILE) else {
+                continue;
+            };
+            // Built only for a network that uses it.
+            if p == NO_FORWARDING && !named.contains_key(p) {
+                let none = reg
+                    .forwarding
+                    .get(NO_FORWARDING)
+                    .and_then(|factory| factory(&ModuleConfig::new()))
+                    .map_err(|e| ModuleError::Config {
+                        name: format!("servers.{server}.forwarding"),
+                        message: e.to_string(),
+                    })?;
+                named.insert(NO_FORWARDING.to_string(), none);
+            }
+            // Checked by `Config::validate` too; a config built without it
+            // must not end with another profile.
+            let Some(mode) = named.get(p) else {
+                return Err(ModuleError::Config {
+                    name: "forwarding".into(),
+                    message: format!("server {server} names the unknown forwarding profile {p}"),
+                });
+            };
+            servers.insert(server.clone(), (p.to_string(), mode.clone()));
+        }
+        Ok(Self {
+            default,
+            named,
+            servers,
+        })
     }
 
     /// The mode a login to `server` uses.
-    pub fn of(&self, _server: &str) -> &Arc<dyn ForwardingMode> {
-        &self.default
+    pub fn of(&self, server: &str) -> &Arc<dyn ForwardingMode> {
+        self.servers
+            .get(server)
+            .map_or(&self.default, |(_, mode)| mode)
+    }
+
+    /// The name of `server`'s profile.
+    pub fn profile_of(&self, server: &str) -> &str {
+        self.servers
+            .get(server)
+            .map_or(DEFAULT_PROFILE, |(name, _)| name.as_str())
     }
 
     /// The mode of the `forwarding` section.
@@ -93,7 +137,7 @@ impl Forwarding {
 }
 
 /// What `check-config` prints about forwarding: the default mode, then a
-/// line per other profile. Never a secret.
+/// line per other profile with its servers. Never a secret.
 pub fn forwarding_lines(rt: &Runtime) -> Vec<String> {
     let f = &rt.modules.forwarding;
     let mut lines = vec![format!("forwarding: {}", f.default_profile().name())];
@@ -103,8 +147,19 @@ pub fn forwarding_lines(rt: &Runtime) -> Vec<String> {
         } else {
             ""
         };
+        let users: Vec<&str> = f
+            .servers
+            .iter()
+            .filter(|(_, (profile, _))| profile == name)
+            .map(|(server, _)| server.as_str())
+            .collect();
+        let users = if users.is_empty() {
+            "no server uses it".to_string()
+        } else {
+            format!("servers: {}", users.join(", "))
+        };
         lines.push(format!(
-            "forwarding profile {name}: {}{unchecked} (no server uses it)",
+            "forwarding profile {name}: {}{unchecked} ({users})",
             mode.name()
         ));
     }
@@ -195,6 +250,64 @@ mod tests {
             build(&text(&other)).unwrap().shared_secrets(),
             Vec::<String>::new()
         );
+    }
+
+    /// A config that skipped `Config::validate` cannot name a profile that
+    /// is not there.
+    #[test]
+    fn a_server_with_an_unknown_profile_is_refused() {
+        let mut cfg = Config::parse(
+            "forwarding:\n  mode: none\nservers:\n  lobby: { address: \"127.0.0.1:25701\" }\n",
+        )
+        .unwrap();
+        if let Some(lobby) = cfg.servers.get_mut("lobby") {
+            lobby.forwarding = Some("tset".into());
+        }
+        let err = Forwarding::build(&crate::modules::builtin().unwrap(), &cfg).unwrap_err();
+        let err = err.to_string();
+        assert!(
+            err.contains("names the unknown forwarding profile tset"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_server_name_in_another_case_gets_the_default() {
+        let text = format!(
+            "forwarding:\n  mode: none\nforwarding-profiles:\n  second:\n    secret-file: \"{}\"\n\
+             servers:\n  lobby: {{ address: \"127.0.0.1:25701\", forwarding: second }}\n",
+            secret_file(&random())
+        );
+        let f = build(&text).unwrap();
+        assert_eq!(f.of("lobby").name(), "modern");
+        assert_eq!(f.profile_of("lobby"), "second");
+        for other in ["LOBBY", "nowhere"] {
+            assert_eq!(f.of(other).name(), "none", "{other}");
+            assert_eq!(f.profile_of(other), DEFAULT_PROFILE, "{other}");
+        }
+    }
+
+    #[test]
+    fn none_is_built_only_when_a_server_names_it() {
+        let mut reg = crate::modules::builtin().unwrap();
+        reg.forwarding = ModuleRegistry::new().forwarding;
+        reg.forwarding
+            .register(
+                pumbo_forwarding::modern::NAME,
+                pumbo_forwarding::modern::factory,
+            )
+            .unwrap();
+        let config = |extra: &str| {
+            let mut cfg = Config::parse(&format!(
+                "forwarding:\n  mode: modern\nservers:\n  c: {{ address: \"127.0.0.1:25701\"{extra} }}\n"
+            ))
+            .unwrap();
+            cfg.check_only = true;
+            cfg
+        };
+        Forwarding::build(&reg, &config("")).unwrap();
+        let err = Forwarding::build(&reg, &config(", forwarding: none")).unwrap_err();
+        assert!(err.to_string().contains("servers.c.forwarding"), "{err}");
     }
 
     #[test]

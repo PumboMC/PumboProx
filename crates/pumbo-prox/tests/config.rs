@@ -392,6 +392,28 @@ fn reserved_and_bad_profile_names_are_refused() {
     Config::parse(&with("eu-1")).unwrap();
 }
 
+/// A server names a profile that exists, in its letter case; `~` is the
+/// default profile.
+#[test]
+fn a_server_with_an_unknown_profile_is_refused() {
+    let with = |profile: &str| {
+        let entry = format!("{{ address: \"127.0.0.1:25570\", forwarding: {profile} }}");
+        let text = SAMPLE.replace(r#"{ address: "127.0.0.1:25570", protocol: 777 }"#, &entry);
+        format!("{text}forwarding-profiles:\n  test:\n    mode: none\n")
+    };
+    for bad in ["tset", "None", "Default"] {
+        let text = with(bad);
+        let err = Config::parse(&text).unwrap_err().in_file("pumboprox.yml");
+        let line = text.lines().position(|l| l.contains("lobby:")).unwrap() + 1;
+        let want = format!(
+            "pumboprox.yml line {line}: server lobby: unknown forwarding profile {bad} (known: default, none, test)"
+        );
+        assert_eq!(err, want);
+    }
+    let cfg = Config::parse(&with("~")).unwrap();
+    assert_eq!(cfg.servers["lobby"].forwarding, None);
+}
+
 #[test]
 fn an_unknown_key_in_a_profile_is_named() {
     let text = format!("{SAMPLE}forwarding-profiles:\n  test:\n    secret-fil: x\n");

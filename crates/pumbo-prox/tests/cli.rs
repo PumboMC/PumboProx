@@ -274,6 +274,35 @@ fn check_config_lists_forwarding_profiles() {
     assert!(!dir.join("forwarding-test.secret").exists());
 }
 
+/// Each profile names its servers.
+#[test]
+fn check_config_lists_the_servers_of_a_profile() {
+    let dir = empty_dir("profile-servers");
+    let extra = "forwarding-profiles:\n  second:\n    mode: modern\n\
+                 servers:\n  b: { address: \"127.0.0.1:25701\", forwarding: second }\n  \
+                 c: { address: \"127.0.0.1:25702\", forwarding: none }\n";
+    std::fs::write(dir.join("pumboprox.yml"), small_config(extra)).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_pumboprox"))
+        .args(["check-config", "pumboprox.yml"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|l| l.starts_with("forwarding"))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "forwarding: none",
+            "forwarding profile none: none, the server does not check players (servers: c)",
+            "forwarding profile second: modern (servers: b)",
+        ],
+        "{text}"
+    );
+}
+
 /// Neither a profile's secret nor one typed under an unknown key reaches
 /// what `check-config` writes, also when it fails on a profile.
 #[test]

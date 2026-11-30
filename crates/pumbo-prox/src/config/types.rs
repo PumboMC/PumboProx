@@ -249,6 +249,10 @@ pub struct ServerConfig {
     /// answers travel unencrypted and could be replayed.
     #[serde(default)]
     pub allow_public: bool,
+    /// The forwarding profile of this server: `default` (the `forwarding`
+    /// section), `none`, or a name of `forwarding-profiles`. `None`: `default`.
+    #[serde(default)]
+    pub forwarding: Option<String>,
 }
 
 /// `servers.<name>.protocol`.
