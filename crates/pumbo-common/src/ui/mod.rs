@@ -26,6 +26,10 @@
 //! The console gets the text without the tag, bars and colours
 //! ([`Ui::console`]).
 
+mod rows;
+
+pub use rows::{Column, column, dot, filled, meter, step, strip};
+
 use crate::lang::Lang;
 use crate::rich::{self, CHAT_WIDTH, Click, Line, Segment, Text};
 use crate::style::{self, BRAND, LABEL, MUTED, VALUE};

@@ -325,3 +325,105 @@ mod panels {
         assert!(console.lines[0].segments.iter().all(|s| s.style == crate::text::Style::default()));
     }
 }
+
+mod rows {
+    use super::same;
+    use crate::rich::{CHAT_WIDTH, Line, Segment};
+    use crate::text::Color;
+    use crate::ui::*;
+
+    /// Pixels before the first segment with `text` (after the tag).
+    fn x(line: &Line, text: &str) -> u32 {
+        line.segments.iter().take_while(|s| !s.text.contains(text)).map(Segment::width).sum()
+    }
+
+    /// The rows of R4 of the mockups (`/pp group vip info`).
+    #[test]
+    fn fields_sections_items_like_perms() {
+        let ui = Ui::new(PERMS);
+        same(&ui.field("Shown as", Line::parse("&6VIP")), "&r  &#ffc27aShown as: &6VIP");
+        same(&ui.field_value("Weight", "10"), "&r  &#ffc27aWeight: &f10");
+        same(&ui.section("Parent groups", Some(1)), "&r  &#ffd54fParent groups (1)");
+        same(&ui.item(4, ui.bullet(), Line::parse("&fdefault")), "&r    &8• &fdefault");
+        same(&ui.none(4, "none"), "&r    &8none");
+        same(&ui.text_row(Line::parse("&aThe server has the same.")), "&r  &aThe server has the same.");
+    }
+
+    #[test]
+    fn meters_are_full_and_empty_only_at_the_ends() {
+        assert_eq!(filled(96, 100, 10), 9);
+        assert_eq!(filled(1, 100, 10), 1);
+        assert_eq!(filled(100, 100, 10), 10);
+        assert_eq!(filled(0, 100, 10), 0);
+        assert_eq!(filled(5, 0, 10), 0);
+        assert_eq!(filled(2, 3, 3), 2);
+        let teal = Color::Rgb(0x12B8A6);
+        same(&meter(&[teal], 96, 100, 10), "&#12b8a6■■■■■■■■■&8■");
+        same(&meter(&[teal], 0, 1, 3), "&8■■■");
+        // one colour per square, the last one repeating
+        let flame = [Color::Rgb(0xFFD23F), Color::Rgb(0xFFC238)];
+        same(&meter(&flame, 3, 12, 12), "&#ffd23f■&#ffc238■■&8■■■■■■■■■");
+        assert_eq!(meter(&[teal], 4, 10, 10).width(), 60);
+        // the marks of a row with a state have the widths of the client font
+        assert_eq!(strip(teal).width(), 5);
+        assert_eq!(dot(teal).width(), 5);
+        assert_eq!(step(1, teal).width(), 10);
+        assert_eq!(step(2, teal).text, "②");
+    }
+
+    fn history_row(ui: &Ui, color: u32, id: &str, kind: &str, reason: &str, state: &str) -> Vec<Line> {
+        let c = Color::Rgb(color);
+        vec![
+            ui.item(2, strip(c), Line::new()),
+            Line::parse(&format!("&f{id}")),
+            Line::from(Segment::colored(kind, c)),
+            Line::parse(&format!("&f{reason}")),
+            Line::from(Segment::colored(state, c)),
+        ]
+    }
+
+    /// B5 of the mockups: strip, number, kind, reason and state in columns.
+    #[test]
+    fn a_table_keeps_its_columns() {
+        let ui = Ui::new(BANS);
+        let columns = [column(17, 0), column(41, 4), column(88, 4), column(222, 4)];
+        let rows = vec![
+            history_row(&ui, 0xFF5470, "#42", "ban", "griefing", "6d 23h left"),
+            history_row(&ui, 0xFF9F43, "#40", "mute", "spam in chat", "ended"),
+            history_row(&ui, 0xFFD93D, "#31", "warning", "bad language", "13d left"),
+            history_row(&ui, 0xC9A0FF, "#28", "kick", "afk in the arena", "3w ago"),
+        ];
+        let lines = ui.table(&columns, Some(3), rows);
+        // the pixels of the mockup (the kind sits at 40: 6 px of spaces cannot be made)
+        for line in &lines {
+            assert_eq!(x(line, "#"), 17, "{}", line.plain());
+            assert_eq!(x(line, "griefing").min(x(line, "spam")).min(x(line, "bad")).min(x(line, "afk")), 88);
+            assert!([x(line, "left"), x(line, "ended"), x(line, "ago")].contains(&222), "{}", line.plain());
+        }
+        assert_eq!(x(&lines[0], "ban"), 40);
+        assert_eq!(x(&lines[2], "warning"), 40);
+        // numbers of other widths: every column still starts in one pixel
+        let rows = vec![
+            history_row(&ui, 0xFF5470, "#7", "ban", "x", "ended"),
+            history_row(&ui, 0xFF5470, "#142", "warning", "spam", "ended"),
+            history_row(&ui, 0xFF5470, "#1000", "mute", "caps", "ended"),
+        ];
+        let lines = ui.table(&columns, Some(3), rows);
+        let kinds: Vec<u32> = lines.iter().zip(["ban", "warning", "mute"]).map(|(l, k)| x(l, k)).collect();
+        assert!(kinds.iter().all(|k| *k == kinds[0]), "{kinds:?}");
+        let states: Vec<u32> = lines.iter().map(|l| x(l, "ended")).collect();
+        assert!(states.iter().all(|s| *s == 222), "{states:?}");
+    }
+
+    #[test]
+    fn a_long_reason_is_cut_and_the_row_fits() {
+        let ui = Ui::new(BANS);
+        let columns = [column(17, 0), column(41, 4), column(88, 4), column(222, 4)];
+        let long = "griefing the spawn and every house around it for a whole week";
+        let rows = vec![history_row(&ui, 0xFF5470, "#42", "ban", long, "lifted by SomeVeryLongName1")];
+        let line = &ui.table(&columns, Some(3), rows)[0];
+        assert!(line.plain().contains("griefing the spawn") && line.plain().contains("..."), "{}", line.plain());
+        assert_eq!(x(line, "lifted"), 222);
+        assert!(ui.tag().width() + line.width() <= CHAT_WIDTH, "{}", line.width());
+    }
+}
