@@ -13,6 +13,8 @@
 //! - [`style`]: the shared look: colours, prefix, replies with a tone, values,
 //!   durations and numbers in words
 //! - [`help`]: help pages with aligned descriptions, tooltips and page arrows
+//! - [`ui`]: the chat look in the palette of each plugin: tag, bars, panels,
+//!   replies and messages to players
 //! - [`time`]: durations such as `1d2h30m` and `perm`
 //! - [`store`]: key-value storage with transactions (redb, memory)
 //! - [`command`]: subcommands, permissions `pumbo.<plugin>.<action>`, `/pumbo <plugin>`
@@ -79,4 +81,5 @@ pub mod store;
 pub mod style;
 pub mod text;
 pub mod time;
+pub mod ui;
 pub mod util;
