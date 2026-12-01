@@ -8,9 +8,10 @@
 //! that nothing else lands in the middle. Senders without components, such as
 //! the server console, get [`Text::plain`]: no colours, no codes.
 //!
-//! Widths follow the default Minecraft font ([`char_width`]) so that columns in
-//! chat line up; [`pad`] fills an exact number of pixels with normal (4 px) and
-//! bold (5 px) spaces. Other fonts (Bedrock) are only roughly aligned.
+//! Widths follow the default font of the Minecraft 26.3 client ([`char_width`])
+//! so that columns in chat line up; [`pad`] fills an exact number of pixels with
+//! normal (4 px) and bold (5 px) spaces. Other fonts (Bedrock) are only roughly
+//! aligned.
 
 use std::fmt;
 
@@ -433,16 +434,29 @@ impl fmt::Display for Text {
     }
 }
 
-/// Advance of a character in the default Minecraft font, in pixels, including
-/// the 1 px gap after it; bold adds 1 px. Characters outside the table count as
-/// 6 px (most letters and digits).
+/// Advance of a character in the default font of the Minecraft 26.3 client, in
+/// pixels, including the 1 px gap after it; bold adds 1 px. The table holds
+/// every character of ASCII and Latin-1, the Polish letters and the signs of
+/// the chat look (`» · • ◀ ▶ → ▌ ■ ● ①`) whose width is not 6 px, as the client
+/// computes it from its font files. Characters outside the table count as 6 px
+/// (most letters and digits); characters the client draws with its fallback
+/// font (`✖`, `►`) are not used in the chat look.
 pub fn char_width(c: char, bold: bool) -> u32 {
     let w = match c {
-        '!' | ',' | '.' | ':' | ';' | '|' | 'i' => 2,
-        '\'' | '`' | 'l' => 3,
-        ' ' | 'I' | '[' | ']' | 't' | 'ł' => 4,
-        '"' | '(' | ')' | '*' | '<' | '>' | 'f' | 'k' | '{' | '}' => 5,
-        '@' | '~' => 7,
+        '!' | '\'' | ',' | '.' | ':' | ';' | 'i' | '|' | '·' | '¡' | '¦' | 'ı' => 2,
+        '`' | 'l' | '•' | '´' | 'ì' | 'í' | 'į' | 'ĺ' | 'ļ' => 3,
+        ' ' | '"' | '(' | ')' | '*' | 'I' | '[' | ']' | 't' | '{' | '}' | '‹' | '›' | '¨' | '\u{ad}' | '¹' | 'Ì'
+        | 'Í' | 'Î' | 'Ï' | 'î' | 'ï' | 'Ī' | 'ī' | 'Į' | 'İ' | 'ľ' | 'ŀ' | 'ţ' | 'ŧ' | 'ſ' => 4,
+        '<' | '>' | 'f' | 'k' | 'ł' | '▌' | '●' | 'ª' | '°' | '²' | '³' | 'º' | 'Ĩ' | 'ĩ' | 'Ĭ' | 'ĭ' | 'ĳ' | 'ķ'
+        | 'ĸ' | 'ť' => 5,
+        '@' | '~' | 'Ł' | '»' | '«' | '◀' | '▶' | '–' | '✔' | '✘' | '≡' | '¶' | 'Ð' | 'Đ' | 'đ' | 'ħ' => {
+            7
+        }
+        '→' | '←' | '…' | '★' | '☆' | '∞' | '✎' | '¤' | '©' | '®' | '¼' | '½' | '¾' | 'ď' | 'Ħ' | 'ŉ' => {
+            8
+        }
+        '—' | '─' => 9,
+        '①' | '②' | '③' | '⚠' | 'Æ' | 'æ' | 'Œ' | 'œ' => 10,
         _ => 6,
     };
     w + u32::from(bold)
@@ -539,6 +553,43 @@ mod tests {
         assert_eq!(line.segments[0].click, Some(Click::Suggest("/x ".into())));
         assert_eq!(line.segments[2].click, Some(Click::Run("/c".into())));
         assert!(line.segments.iter().all(|s| s.hover.as_ref().map(Text::plain).as_deref() == Some("tip")));
+    }
+
+    /// Advances measured from the font files of the 26.3 client (the chat UI
+    /// notes have the tool), by width: ASCII, the Polish letters and the signs of
+    /// the chat look. Every other character of ASCII is 6 px.
+    const MEASURED: &[(u32, &str)] = &[
+        (2, "!',.:;i|·"),
+        (3, "`l•"),
+        (4, " \"()*I[]t{}‹›"),
+        (5, "<>fkł▌●"),
+        (6, "ąćęńóśźżĄĆĘŃÓŚŹŻ■↑↓"),
+        (7, "@~Ł»«◀▶–✔✘≡"),
+        (8, "→←…★☆∞✎"),
+        (9, "—─"),
+        (10, "①②③⚠"),
+    ];
+
+    #[test]
+    fn widths_of_the_client_font() {
+        let mut listed = String::new();
+        for (w, chars) in MEASURED {
+            for c in chars.chars() {
+                assert_eq!(char_width(c, false), *w, "{c:?}");
+                assert_eq!(char_width(c, true), w + 1, "{c:?} bold");
+                listed.push(c);
+            }
+        }
+        for c in (32u8..127).map(char::from).filter(|c| !listed.contains(*c)) {
+            assert_eq!(char_width(c, false), 6, "{c:?}");
+        }
+        // the tags of the plugins: `[PA] ` and `[UI] ` (a narrow I)
+        assert_eq!(Line::parse("&8[&lP&r&lA&8] ").width(), 26);
+        assert_eq!(Line::parse("&8[&lU&r&lI&8] ").width(), 24);
+        // a bar after a 26 px tag has 294 px of room; it is made of whole spaces
+        let bar = crate::style::bar(Line::new(), CHAT_WIDTH - 26, Color::Rgb(1), Color::Rgb(2));
+        assert_eq!(bar.width(), 288);
+        assert_eq!(text_width(" · ", false), 10);
     }
 
     #[test]

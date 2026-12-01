@@ -222,14 +222,11 @@ mod tests {
             [("łódź".to_string(), "p"), ("on".to_string(), "ok")],
             [("lobby".to_string(), "p"), ("off".to_string(), "err")],
         ];
-        // "łódź" is 4 + 6 + 6 + 6 = 22 px, "lobby" 3 + 6 + 6 + 6 + 6 = 27 px:
-        // 5 px more before the second column, so one of its spaces is bold.
+        // "łódź" is 5 + 6 + 6 + 6 = 23 px, "lobby" 3 + 6 + 6 + 6 + 6 = 27 px:
+        // 4 px more before the second column, one more space.
         assert_eq!(
             columns(&rows, false),
-            [
-                "<p>łódź</p>  <b> </b><ok>on</ok>",
-                "<p>lobby</p>  <err>off</err>"
-            ]
+            ["<p>łódź</p>   <ok>on</ok>", "<p>lobby</p>  <err>off</err>"]
         );
     }
 }

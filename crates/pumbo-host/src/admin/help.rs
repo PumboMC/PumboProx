@@ -336,7 +336,7 @@ mod width_tests {
         assert_eq!(pad(13), "  <b> </b>");
         // Widths below 12 px round down to the nearest exact one.
         assert_eq!(pad(11), "<b>  </b>");
-        // `ł` is 4 px, as in every other column of chat.
-        assert_eq!(cut("łłłłłł", 20), "łłł...");
+        // `ł` is 5 px, as in every other column of chat.
+        assert_eq!(cut("łłłłłł", 20), "łł...");
     }
 }
