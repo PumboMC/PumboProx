@@ -83,6 +83,11 @@ impl SessionBridge {
 }
 
 impl ProxyBridge for SessionBridge {
+    fn is_operator(&self, player: PlayerId) -> bool {
+        self.target(player)
+            .is_some_and(|(proxy, uuid)| proxy.runtime().operators.contains(&uuid))
+    }
+
     fn send(&self, player: PlayerId, cmd: PlayerCommand) {
         let Some((proxy, uuid)) = self.target(player) else {
             return;

@@ -124,12 +124,12 @@ async fn pp_tab_lists_subcommands() {
 }
 
 /// An operator from `commands.operators` uses `/prox plugins` and `/prox
-/// debug`, which the `/prox` help shows them, without a permission entry;
-/// another player is refused both.
+/// debug`, which the `/prox` help shows them, and has `/pumbo` in the command
+/// tree, without a permission entry; another player gets none of them.
 #[tokio::test(flavor = "multi_thread")]
 async fn operator_can_use_prox_plugins() {
     let uuid = pumbo_identity::offline_uuid("Owner");
-    let (proxy, addr, _plugins) =
+    let (proxy, addr, plugins) =
         pumbox_with_plugin("operator", &format!("commands:\n  operators: [{uuid}]\n")).await;
     let mut p = pumbo_testclient::Player::join(
         addr,
@@ -161,6 +161,13 @@ async fn operator_can_use_prox_plugins() {
         "{:?}",
         p.messages
     );
+    let pumbo = |id| {
+        plugins
+            .visible_commands(id)
+            .iter()
+            .any(|(n, _)| n == "pumbo")
+    };
+    assert!(pumbo(uuid));
     let mut guest = pumbo_testclient::Player::join(
         addr,
         module(777),
@@ -190,6 +197,7 @@ async fn operator_can_use_prox_plugins() {
         "{:?}",
         guest.messages
     );
+    assert!(!pumbo(pumbo_identity::offline_uuid("Guest")));
     guest.close().await;
     p.close().await;
     proxy.stop();

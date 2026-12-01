@@ -99,6 +99,9 @@ pub const EXACT_ONLY: &[&str] = &[
     "pumbo.proxy.route.edit",
 ];
 
+/// The proxy's own nodes.
+const PROXY_NODES: &str = "pumbo.proxy.";
+
 #[derive(Debug, thiserror::Error)]
 pub enum HostError {
     #[error("plugin host config: {0}")]
@@ -308,7 +311,14 @@ impl HostInner {
     ) -> bool {
         match self.perms.decide(id, node, lv) {
             Some(d) => d.value,
-            None => self.declared_default(node),
+            // Like the proxy's own commands: an operator holds every proxy
+            // node no entry decides.
+            None => {
+                let proxy_node = node
+                    .get(..PROXY_NODES.len())
+                    .is_some_and(|p| p.eq_ignore_ascii_case(PROXY_NODES));
+                self.declared_default(node) || (proxy_node && self.bridge.is_operator(id))
+            }
         }
     }
 

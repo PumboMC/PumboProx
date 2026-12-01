@@ -91,6 +91,7 @@ All notable changes to PumboProx, one section per release. The format follows [K
 
 ### Fixed
 
+- `/pumbo` in the game refused an operator ("You do not have permission to use this command") and was missing from their command list unless a permission entry granted `pumbo.proxy.plugins`. An operator now holds every `pumbo.proxy.` permission that no entry decides, as in `/prox`, also when a plugin asks about one.
 - A forwarding secret with a quote, a backslash or a line break produced a `pumpkin.toml` a new managed server could not read; it is now written escaped.
 - The proxy read the forwarding secret file again whenever a managed server started, stopped or was created, so a changed file took effect at a moment nobody chose, a file being edited could keep a new server off the list, and a deleted file was replaced by a new random secret. The file is now read at start and on `reload` only.
 - A managed server created after the forwarding secret changed got the secret from the proxy's start; it now gets the current one.

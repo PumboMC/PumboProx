@@ -372,8 +372,10 @@
 
 == Owner: pumbo
   (plugin host)
-  You do not have permission to use this command.
-    {"color":"red","text":"You do not have permission to use this command."}
+  PumboProx <version> · plugins
+    {"extra":[{"bold":true,"color":"#F28C28","text":"PumboProx"}," ",{"color":"white","text":"<version>"}," ",{"color":"dark_gray","text":"·"}," ",{"color":"gray","text":"plugins"}],"text":""}
+  perms 0.1.0 Running
+    {"extra":[{"click_event":{"action":"run_command","command":"/pumboperms help"},"color":"#FFC27A","hover_event":{"action":"show_text","value":{"extra":[{"color":"gray","text":"Help: "},{"color":"#FFC27A","text":"/pumboperms help"}],"text":""}},"text":"perms"},{"click_event":{"action":"run_command","command":"/pumboperms help"},"hover_event":{"action":"show_text","value":{"extra":[{"color":"gray","text":"Help: "},{"color":"#FFC27A","text":"/pumboperms help"}],"text":""}},"text":" "},{"click_event":{"action":"run_command","command":"/pumboperms help"},"color":"white","hover_event":{"action":"show_text","value":{"extra":[{"color":"gray","text":"Help: "},{"color":"#FFC27A","text":"/pumboperms help"}],"text":""}},"text":"0.1.0"},{"click_event":{"action":"run_command","command":"/pumboperms help"},"hover_event":{"action":"show_text","value":{"extra":[{"color":"gray","text":"Help: "},{"color":"#FFC27A","text":"/pumboperms help"}],"text":""}},"text":" "},{"click_event":{"action":"run_command","command":"/pumboperms help"},"color":"dark_gray","hover_event":{"action":"show_text","value":{"extra":[{"color":"gray","text":"Help: "},{"color":"#FFC27A","text":"/pumboperms help"}],"text":""}},"text":"Running"}],"text":""}
 
 == Guest: pumbo
   (plugin host)

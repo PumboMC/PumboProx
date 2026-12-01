@@ -90,6 +90,10 @@ pub trait ProxyBridge: Send + Sync + 'static {
     fn reconnect(&self, player: PlayerId) -> BoxFuture<'static, Result<(), ConnectError>>;
     /// The permission export for backends changed: PumboBridge sends it again.
     fn permissions_export_changed(&self) {}
+    /// The player is in `commands.operators` of the proxy.
+    fn is_operator(&self, _player: PlayerId) -> bool {
+        false
+    }
 }
 
 /// Bridge for tools without a proxy (`pumboprox describe`, `check-config`):
