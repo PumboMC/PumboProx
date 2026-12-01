@@ -8,10 +8,31 @@
 //! ([`Ui::bar`]). Words come from the plugin's message files; colours, the
 //! tag, the bars and the columns come from here, so a translation never
 //! repeats colour codes.
+//!
+//! A plugin writes three kinds of text:
+//!
+//! - a **panel** (help, a list, a card, stats): a bar with the title on top,
+//!   rows, a bar at the bottom (with page arrows when there are pages), the
+//!   tag in front of every line ([`Ui::panel`]);
+//! - an **admin reply** (an answer to a staff command, a staff notification,
+//!   an error, a usage line): the tag and the sentence in the colour of its
+//!   tone; a reply of several lines becomes a panel ([`Ui::admin`]);
+//! - a **message to a player** as a player (logging in, a check, "you are
+//!   muted"): no tag, an indent and a dot `•` in the light colour, so the text
+//!   starts where it starts after a tag ([`Ui::player`]). The `prefix` message
+//!   of the plugin is empty by default; a server that writes its own stands it
+//!   in place of the indent and the dot.
+//!
+//! The console gets the text without the tag, bars and colours
+//! ([`Ui::console`]).
 
-use crate::rich::{CHAT_WIDTH, Line, Segment};
-use crate::style::{self, BRAND, LABEL, MUTED};
+use crate::lang::Lang;
+use crate::rich::{self, CHAT_WIDTH, Click, Line, Segment, Text};
+use crate::style::{self, BRAND, LABEL, MUTED, VALUE};
 use crate::text::{Color, Style};
+
+/// The dot in front of a message to a player and the space after it (3 + 4 px).
+const DOT: &str = "• ";
 
 /// The colours of one plugin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -166,6 +187,148 @@ impl Ui {
     /// the left half in the dark colour, the right half in the light one.
     pub fn bar(&self, centre: Line) -> Line {
         self.tag().append(style::bar(centre, self.room(), self.palette.dark, self.palette.light))
+    }
+
+    /// A panel: the title in the top bar (a title wider than three quarters of
+    /// the bar goes on a line of its own under a plain bar), the rows, the
+    /// bottom bar with `foot` in its middle (page arrows from [`Ui::pages`], or
+    /// nothing); the tag in front of every line.
+    pub fn panel(&self, title: Line, rows: Vec<Line>, foot: Line) -> Text {
+        let mut lines = Vec::with_capacity(rows.len() + 3);
+        if title.width() * 4 <= self.room() * 3 {
+            lines.push(self.bar(title));
+        } else {
+            lines.push(self.bar(Line::new()));
+            lines.push(self.tag().append(title));
+        }
+        lines.extend(rows.into_iter().map(|row| self.tag().append(row)));
+        lines.push(self.bar(foot));
+        Text { lines }
+    }
+
+    /// The middle of a bottom bar with pages: `◀ 2/5 ▶`. An active arrow is in
+    /// the dark colour and bold and runs `command <page>`; an inactive one is
+    /// dark grey; the numbers are white.
+    pub fn pages(&self, page: usize, pages: usize, command: &str) -> Line {
+        let page = page.clamp(1, pages.max(1));
+        let arrow = |symbol: &str, target: usize, active: bool| {
+            if active {
+                Segment::new(symbol, Style::colored(self.palette.dark).bolded())
+                    .on_click(Click::Run(format!("{command} {target}")))
+            } else {
+                Segment::colored(symbol, MUTED)
+            }
+        };
+        Line::from(arrow("◀", page.saturating_sub(1), page > 1))
+            .with(Segment::new(" ", Style::default()))
+            .with(Segment::colored(format!("{page}/{pages} "), VALUE))
+            .with(arrow("▶", page + 1, page < pages))
+    }
+
+    /// An admin reply: the tag, then the text (made with [`style::message`]
+    /// and the like, so in the colour of its tone). The plugin's `prefix` at
+    /// its start goes, the tag stands there. A text of several lines becomes a
+    /// panel with its first line as the title (and its last line as the bottom
+    /// bar when that is one already); a text that starts with a bar is a panel
+    /// already and only gets the tag where it has none. Empty text (a disabled
+    /// message) stays empty.
+    pub fn admin(&self, lang: &Lang, text: Text) -> Text {
+        let ruled = |l: &Line| l.segments.iter().any(|s| s.style.strikethrough);
+        let mut lines = text.lines;
+        let Some(first) = lines.first_mut() else { return Text::new() };
+        *first = unprefixed(lang, std::mem::take(first));
+        let tag = self.tag();
+        let tagged = |l: Line| if starts_with(&l, &tag) { l } else { tag.clone().append(l) };
+        if lines.len() == 1 || lines.first().is_some_and(ruled) {
+            return Text { lines: lines.into_iter().map(tagged).collect() };
+        }
+        let title = lines.remove(0);
+        let bottom = if lines.last().is_some_and(ruled) { lines.pop() } else { None };
+        let mut out = self.panel(title, lines, Line::new());
+        if let Some(bar) = bottom {
+            out.lines.pop();
+            out.lines.push(tagged(bar));
+        }
+        out
+    }
+
+    /// A message to a player as a player: the indent and a dot in the light
+    /// colour (26 px together, as wide as the tag), then the text; the
+    /// server's own `prefix` stands in place of both. Lines after the first
+    /// start in the same column.
+    pub fn player(&self, lang: &Lang, text: Text) -> Text {
+        self.player_dot(lang, text, self.palette.light)
+    }
+
+    /// [`Ui::player`] with a dot in another colour (PumboBans: the colour of
+    /// the punishment).
+    pub fn player_dot(&self, lang: &Lang, text: Text, dot: Color) -> Text {
+        let mut lines = text.lines;
+        let Some(first) = lines.first_mut() else { return Text::new() };
+        let body = unprefixed(lang, std::mem::take(first));
+        let own = self.own_prefix(lang);
+        *first = match &own {
+            Some(prefix) => prefix.clone().append(body),
+            None => self.lead(dot).append(body),
+        };
+        if own.is_none() {
+            for line in lines.iter_mut().skip(1) {
+                *line = rich::pad(self.tag_width()).append(std::mem::take(line));
+            }
+        }
+        Text { lines }
+    }
+
+    /// The indent and the dot of a message to a player.
+    pub fn lead(&self, dot: Color) -> Line {
+        let dot = Segment::colored(DOT, dot);
+        rich::pad(self.tag_width().saturating_sub(dot.width())).with(dot)
+    }
+
+    /// The server's own `prefix` for messages to players: `None` when it is
+    /// empty or still the standard prefix of the older look (`PumboAuth » `),
+    /// which an old message file keeps.
+    pub fn own_prefix(&self, lang: &Lang) -> Option<Line> {
+        let prefix = lang.get("prefix");
+        let old = style::prefix_code(self.plugin.name, BRAND);
+        (!prefix.trim().is_empty() && prefix != old).then(|| Line::parse(&prefix))
+    }
+
+    /// The text for the console: the plugin's `prefix` taken off, no tag, no
+    /// bars (a bar becomes its middle, a title or the page), no colours or
+    /// actions.
+    pub fn console(&self, lang: &Lang, text: Text) -> Text {
+        let tag = self.tag().plain();
+        let mut lines = Vec::with_capacity(text.lines.len());
+        for (i, line) in text.lines.into_iter().enumerate() {
+            let line = if i == 0 { unprefixed(lang, line) } else { line };
+            let plain = line.plain();
+            let plain = plain.strip_prefix(tag.as_str()).unwrap_or(&plain);
+            let ruled = line.segments.iter().any(|s| s.style.strikethrough);
+            let plain = if ruled { plain.trim() } else { plain };
+            if !(ruled && plain.is_empty()) {
+                lines.push(Line::from(Segment::new(plain.to_string(), Style::default())));
+            }
+        }
+        Text { lines }
+    }
+}
+
+/// Whether `line` starts with the segments of `start` (text and style).
+fn starts_with(line: &Line, start: &Line) -> bool {
+    !start.is_empty()
+        && line.segments.len() >= start.segments.len()
+        && line.segments.iter().zip(&start.segments).all(|(a, b)| a.text == b.text && a.style == b.style)
+}
+
+/// `line` without the plugin's `prefix` at its start ([`style::message`]
+/// puts it there).
+fn unprefixed(lang: &Lang, line: Line) -> Line {
+    let prefix = style::prefix(lang);
+    if starts_with(&line, &prefix) {
+        Line { segments: line.segments.into_iter().skip(prefix.segments.len()).collect() }
+    } else {
+        line
     }
 }
 
