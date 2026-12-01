@@ -332,14 +332,18 @@ async fn no_play_packets_reach_a_client_without_a_level() {
         got.iter().all(|(_, payload)| *payload != early),
         "the new server's sound before its login reached the client"
     );
-    // After its configuration the client's first play packet is the login.
+    // After its configuration the client's first play packet is the login;
+    // only the proxy's ping, which needs no level, comes before it.
     let finish = got
         .iter()
         .rposition(|(k, _)| *k == Some(PacketKind::FinishConfiguration))
         .unwrap();
+    let first = got[finish + 1..]
+        .iter()
+        .find(|(k, _)| *k != Some(PacketKind::Ping));
     assert_eq!(
-        got[finish + 1].0,
-        Some(PacketKind::Login),
+        first.map(|(k, _)| *k),
+        Some(Some(PacketKind::Login)),
         "{:?}",
         &got[finish..]
     );

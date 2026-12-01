@@ -42,6 +42,8 @@ use crate::session::{BackendFail, Fail, kick_in};
 use crate::world::{PlayerInput, VirtualCmd};
 use pumbo_virtual::{Input, VirtualPlayer};
 
+#[cfg(test)]
+mod ack_tests;
 mod backend;
 mod channels;
 mod client;
@@ -311,6 +313,8 @@ struct Play<'a> {
     tracked: Tracked,
     own_keep_alive: Option<i64>,
     next_own_keep_alive: Instant,
+    /// The ping sent with the client's last acknowledgement: its pong is ours.
+    ack_ping: Option<i32>,
     /// Messages for the player once it is in play.
     notices: Vec<Component>,
     /// Titles, action bar and boss bars for the player once it is in play.
@@ -412,6 +416,7 @@ impl<'a> Play<'a> {
             tracked: Tracked::default(),
             own_keep_alive: None,
             next_own_keep_alive: now + OWN_KEEP_ALIVE,
+            ack_ping: None,
             notices: Vec::new(),
             deferred: Vec::new(),
             last_reconnect: None,

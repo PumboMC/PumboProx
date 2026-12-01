@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use pumbo_core::profile::GameProfile;
 use pumbo_protocol::frame::FrameConfig;
-use pumbo_protocol::packets::common::{ClientboundCustomPayload, ServerboundCustomPayload};
+use pumbo_protocol::packets::common::{
+    ClientboundCustomPayload, Ping, Pong, ServerboundCustomPayload,
+};
 use pumbo_protocol::packets::configuration::FinishConfiguration;
 use pumbo_protocol::packets::play::{ConfigurationAcknowledged, Login};
 use pumbo_protocol::packets::world::{AcceptTeleportation, PlayerPosition};
@@ -279,17 +281,23 @@ pub(super) async fn to_backend(play: &mut Play<'_>, server: &mut Peer) -> Vec<Ra
     server.take(&mut b.conn).await
 }
 
-/// The server finishes the configuration and the client follows; what they
-/// sent each other is read.
+/// The server finishes the configuration and the client follows, then answers
+/// the proxy's ping like a client; what they sent each other is read.
 pub(super) async fn finish_configuration(
     play: &mut Play<'_>,
     client: &mut Peer,
     server: &mut Peer,
 ) {
-    let cfg = Phase::Configuration;
+    let (cfg, pl, cb) = (Phase::Configuration, Phase::Play, Direction::Clientbound);
+    let m = play.module;
     from_backend(play, server, cfg, &FinishConfiguration).await;
     from_client(play, client, cfg, &FinishConfiguration).await;
-    let _ = to_client(play, client).await;
+    let got = to_client(play, client).await;
+    let ping = of_kind(m, pl, cb, PacketKind::Ping, &got)[0];
+    let id = packets::decode::<Ping>(&ping.payload, &Ctx::new(m, cb))
+        .unwrap()
+        .id;
+    from_client(play, client, pl, &Pong { id }).await;
     let _ = to_backend(play, server).await;
 }
 

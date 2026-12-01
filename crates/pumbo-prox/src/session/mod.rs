@@ -483,7 +483,7 @@ pub(crate) fn forward(
     body: &Bytes,
     same_threshold: bool,
 ) -> Result<(), FrameError> {
-    if same_threshold && !body.is_empty() && !to.translates() {
+    if same_threshold && !body.is_empty() && !to.translates() && !to.holds(f.id) {
         to.queue_body(body)
     } else {
         to.queue(f.id, &f.payload)

@@ -117,6 +117,7 @@ All notable changes to PumboProx, one section per release. The format follows [K
 - The metrics listed the type of `pumboprox_dropped_packets_total` twice, so Prometheus rejected the whole scrape. Each series now has its type once.
 - `/prox route`, `/prox op` and `migrate-config` keep the owner of `pumboprox.yml` when they write it, not only its mode.
 - A `reload` no longer throws away the version translation tables, so the first player on each older client version after a reload does not wait for them to be built again.
+- A player whose game was busy right when it joined a server or a gate's world (for example loading the server's resource pack) could be disconnected with "Pipeline has no outbound protocol configured". The game answers chunk batches and keep-alives on its own before it can send in the new phase, so the proxy now holds those two packets back until the player sends something after the switch.
 
 ## [0.2.5-beta] - 2026-10-11
 

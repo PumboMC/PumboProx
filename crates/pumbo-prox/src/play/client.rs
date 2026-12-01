@@ -2,7 +2,7 @@
 
 use pumbo_protocol::packets;
 use pumbo_protocol::packets::common::{
-    CustomClickAction, KeepAlive, ResourcePackResponse, ServerboundCustomPayload,
+    CustomClickAction, KeepAlive, Ping, Pong, ResourcePackResponse, ServerboundCustomPayload,
 };
 use pumbo_protocol::packets::play::{
     Chat, ChatAck, ChatCommand, ChatCommandSigned, CommandSuggestion, CommandSuggestions,
@@ -16,7 +16,7 @@ use crate::config::SignedChatCancel;
 use crate::messaging;
 use crate::metrics::Metrics;
 use crate::server::{ChatInput, SessionCmd};
-use crate::session::{Fail, ctx, forward, queue, queue_out};
+use crate::session::{Fail, ctx, forward, queue, queue_out, random_bytes};
 use crate::status::parse_text;
 use pumbo_virtual::Input;
 
@@ -63,6 +63,15 @@ impl Play<'_> {
         let sb = ctx(module, Direction::Serverbound);
         let phase = self.client_phase;
         let kind = module.packet_kind(phase, Direction::Serverbound, f.id);
+        // Anything after an acknowledgement is sent in the new phase.
+        self.client.release();
+        if kind == Some(PacketKind::Pong)
+            && let Some(id) = self.ack_ping
+            && packets::decode::<Pong>(&f.payload, &sb).is_ok_and(|p| p.id == id)
+        {
+            self.ack_ping = None;
+            return Ok(Step::Drop);
+        }
         let m = &self.proxy.metrics;
         let step = match (phase, kind) {
             (_, Some(PacketKind::KeepAlive)) => {
@@ -91,6 +100,7 @@ impl Play<'_> {
             }
             (Phase::Play, Some(PacketKind::ConfigurationAcknowledged)) => {
                 self.client_phase = Phase::Configuration;
+                self.hold_answers()?;
                 // Or the lost server's own `start_configuration`, with the Pumbox to enter.
                 let waited = self.backend.is_none() && self.enter_on_ack.is_some();
                 if self.ack_deadline.take().is_some() || waited {
@@ -103,6 +113,7 @@ impl Play<'_> {
             }
             (Phase::Configuration, Some(PacketKind::FinishConfiguration)) => {
                 self.client_phase = Phase::Play;
+                self.hold_answers()?;
                 if self.vworld.is_some() {
                     return self.virtual_step(Phase::Configuration, kind, f);
                 }
@@ -238,6 +249,27 @@ impl Play<'_> {
             self.player.profile.name
         );
         self.say(parse_text("&cLogin is temporarily unavailable."));
+    }
+
+    /// The vanilla client answers `keep_alive` and `chunk_batch_finished` on
+    /// its network thread, while its main thread switches the sending side to
+    /// the new phase a moment after the acknowledgement: one of them in that
+    /// gap disconnects it ("Pipeline has no outbound protocol configured").
+    /// They wait until the client sends anything; the ping is answered from
+    /// the main thread, after the switch.
+    fn hold_answers(&mut self) -> Result<(), Fail> {
+        let (m, phase) = (self.module, self.client_phase);
+        let id = random_bytes::<4>().map(i32::from_be_bytes)?;
+        queue_out(&mut self.client, m, phase, &Ping { id })?;
+        self.ack_ping = Some(id);
+        let answered = [PacketKind::KeepAlive, PacketKind::ChunkBatchFinished];
+        self.client.hold(
+            answered
+                .iter()
+                .filter_map(|k| m.packet_id(phase, Direction::Clientbound, *k))
+                .collect(),
+        );
+        Ok(())
     }
 
     /// A proxy command name that the backend does not have itself (§2.8).

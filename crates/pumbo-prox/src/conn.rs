@@ -64,6 +64,8 @@ pub struct Conn {
     decrypt: Option<Cfb8Decrypt>,
     encrypt: Option<Cfb8Encrypt>,
     translation: Option<Translation>,
+    /// Frames that wait for [`Conn::release`]: their IDs and the frames so far.
+    held: Option<(Vec<i32>, BytesMut)>,
 }
 
 /// Version translation of a backend connection (E3b): frames read from it
@@ -116,6 +118,26 @@ impl Conn {
             decrypt: None,
             encrypt: None,
             translation: None,
+            held: None,
+        }
+    }
+
+    /// From now on frames with these IDs wait, in order, until
+    /// [`Conn::release`]; the rest goes out as usual.
+    pub fn hold(&mut self, ids: Vec<i32>) {
+        self.release();
+        self.held = Some((ids, BytesMut::new()));
+    }
+
+    /// Whether a frame with this ID would wait now.
+    pub fn holds(&self, id: i32) -> bool {
+        self.held.as_ref().is_some_and(|(ids, _)| ids.contains(&id))
+    }
+
+    /// Queues what waited, after everything queued so far.
+    pub fn release(&mut self) {
+        if let Some((_, frames)) = self.held.take() {
+            self.wbuf.extend_from_slice(&frames);
         }
     }
 
@@ -317,6 +339,11 @@ impl Conn {
     }
 
     pub fn queue(&mut self, id: i32, payload: &[u8]) -> Result<(), FrameError> {
+        if let Some((ids, frames)) = self.held.as_mut()
+            && ids.contains(&id)
+        {
+            return frame::encode(frames, id, payload, &self.outbound);
+        }
         let Some(t) = self.translation.as_mut() else {
             return frame::encode(&mut self.wbuf, id, payload, &self.outbound);
         };
