@@ -12,7 +12,7 @@ The Pumbo plugins share one look in chat: the layout of PumboPerms, in the colou
 | --- | --- | --- | --- |
 | For | help, lists, cards, stats | answers to staff commands, staff notifications, errors, usage lines | what a player sees as a player: logging in, a check, "you are muted" |
 | Looks like | a bar with the title, rows, a bar at the bottom | `[PF] Attack mode is now on.` | `   • Check passed.` |
-| Tag `[PF]` | in front of every line, bars too | yes | no: an indent and a dot in the plugin's colour, so the text starts in the same column |
+| Tag `[PF]` | in front of the two bars; the lines between them start with spaces as wide as the tag | yes | no: an indent and a dot in the plugin's colour, so the text starts in the same column |
 | Code | `Ui::panel` | `Ui::admin` | `Ui::player` |
 
 A reply of several lines becomes a panel with its first line as the title. Tables (`Ui::table`) keep each column in one pixel in every row, and a long cell is cut with `...` so a row fits the chat (320 px). The console gets the same text without the tag, the bars and colours (`Ui::console`).
@@ -53,7 +53,7 @@ The dark colour is the first letter of the tag, the left half of a bar, active p
 
 | Option | Where | What it does |
 | --- | --- | --- |
-| `prefix` | the plugin's message file | Stands in front of messages to players in place of the indent and the dot. Empty by default. The standard prefix of older versions (`PumboFilter » `) counts as empty, so an old file does not bring the old look back. Panels and admin replies always have the tag. |
+| `prefix` | the plugin's message file | Stands in front of messages to players in place of the indent and the dot. Empty by default. The standard prefix of older versions (`PumboFilter » `) counts as empty, so an old file does not bring the old look back. Admin replies and the bars of panels always have the tag. |
 | `colors` | the plugin's `config.yml` | The four colours as `#rrggbb`: `brackets`, `dark`, `light`, `labels`. An empty value keeps the built-in colour; a wrong one gives a warning naming the option. `reload` reads them again. |
 | `commands.aliases` | the plugin's `config.yml` | Short commands (`[pf]`). The first one is the command the help shows; without aliases the help shows the full name, which always works. |
 

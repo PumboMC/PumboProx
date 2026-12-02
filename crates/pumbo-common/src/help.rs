@@ -20,10 +20,10 @@
 //!
 //! [`Help::palette`] draws the help in the colours of a plugin ([`crate::ui`]):
 //! the dark colour on the left half of the bars and on active arrows, the
-//! light one for command words. Entries can then carry the name of their page
-//! ([`Entry::page`]: a page per section, its name in the bottom bar), their
-//! own colour, a shorter text for the line than the tooltip shows and their
-//! own click.
+//! light one for command words, the tag on the bars only. Entries can then
+//! carry the name of their page ([`Entry::page`]: a page per section, its name
+//! in the bottom bar), their own colour, a shorter text for the line than the
+//! tooltip shows and their own click.
 
 use crate::command::Commands;
 use crate::lang::Lang;
@@ -234,8 +234,10 @@ impl Help {
     }
 
     /// A tag in front of every chat line and a marker in front of each
-    /// command line after it (PumboPerms: `[PP] > user <player>`). The
-    /// description column and the cut to the chat width count both.
+    /// command line after it (PumboPerms: `[PP] > user <player>`); with a
+    /// [`Help::palette`] the tag stands on the bars only and the lines between
+    /// them start with spaces as wide as it. The description column and the
+    /// cut to the chat width count both.
     pub fn tag(mut self, tag: Line, marker: Line) -> Self {
         self.tag = tag;
         self.marker = marker;
@@ -259,8 +261,9 @@ impl Help {
 
     /// The colours of a plugin ([`crate::ui::Palette`]): bars from the dark
     /// to the light colour, active arrows in the dark one, command words in
-    /// the light one, and the bottom bar with the page as in the views
-    /// (`Punish  ◀ 1/2 ▶`).
+    /// the light one, the bottom bar with the page as in the views
+    /// (`Punish  ◀ 1/2 ▶`), and the tag on the bars only, as in a panel
+    /// ([`crate::ui::Ui::panel`]).
     pub fn palette(mut self, palette: Palette) -> Self {
         self.accent = palette.light;
         self.palette = Some(palette);
@@ -338,7 +341,7 @@ impl Help {
         let mut out = Text::from(self.tag.clone().append(head));
         if visible.is_empty() {
             for line in Text::parse_with(&lang.get("command-help-empty"), Style::colored(INFO)).lines {
-                out.push(self.tag.clone().append(line));
+                out.push(self.start().append(line));
             }
             if self.palette.is_some() {
                 out.push(self.tag.clone().append(self.bar(Line::new(), self.room())));
@@ -357,7 +360,7 @@ impl Help {
                 )
             })
             .collect();
-        let lead = self.tag.clone().append(self.marker.clone());
+        let lead = self.start().append(self.marker.clone());
         let room = CHAT_WIDTH.saturating_sub(lead.width());
         let column = column(&rows.iter().map(|(c, d)| (c.width(), d.width())).collect::<Vec<_>>(), room);
         for (entry, (listed, summary)) in shown.into_iter().zip(rows) {
@@ -473,6 +476,12 @@ impl Help {
             Some(p) => style::bar(centre, room, p.dark, p.light),
             None => style::bar(centre, room, BRAND, style::words(self.accent)),
         }
+    }
+
+    /// The start of a line between the bars: with a palette spaces as wide
+    /// as the tag, else the tag (PumboPerms keeps it on every line).
+    fn start(&self) -> Line {
+        if self.palette.is_some() { rich::pad(self.tag.width()) } else { self.tag.clone() }
     }
 
     /// The chat width after the tag.

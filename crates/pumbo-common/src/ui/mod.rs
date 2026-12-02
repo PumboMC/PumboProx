@@ -13,7 +13,8 @@
 //!
 //! - a **panel** (help, a list, a card, stats): a bar with the title on top,
 //!   rows, a bar at the bottom (with page arrows when there are pages), the
-//!   tag in front of every line ([`Ui::panel`]);
+//!   tag in front of the two bars and an indent as wide as the tag in front of
+//!   every other line ([`Ui::panel`]);
 //! - an **admin reply** (an answer to a staff command, a staff notification,
 //!   an error, a usage line): the tag and the sentence in the colour of its
 //!   tone; a reply of several lines becomes a panel ([`Ui::admin`]);
@@ -165,7 +166,7 @@ impl Ui {
         self
     }
 
-    /// The tag in front of every line of a panel and of an admin reply:
+    /// The tag in front of the bars of a panel and of an admin reply:
     /// the letters in bold, the dark one first, in brackets of their own
     /// shade (`&#3663b3[&#4d8dff&lP&#7cc0ff&lA&#3663b3] `).
     pub fn tag(&self) -> Line {
@@ -180,6 +181,12 @@ impl Ui {
     /// The width of [`Ui::tag`] in pixels: 26, or 24 for `[UI]`.
     pub fn tag_width(&self) -> u32 {
         self.tag().width()
+    }
+
+    /// Spaces as wide as the tag: the start of a line of a panel between its
+    /// bars, so the text stands in the column it has after the tag.
+    pub fn indent(&self) -> Line {
+        rich::pad(self.tag_width())
     }
 
     /// The chat width left after the tag (294 px after a tag of 26 px).
@@ -204,16 +211,17 @@ impl Ui {
     /// A panel: the title in the top bar (a title wider than three quarters of
     /// the bar goes on a line of its own under a plain bar), the rows, the
     /// bottom bar with `foot` in its middle (page arrows from [`Ui::pages`], or
-    /// nothing); the tag in front of every line.
+    /// nothing). The bars have the tag in front, the other lines
+    /// [`Ui::indent`].
     pub fn panel(&self, title: Line, rows: Vec<Line>, foot: Line) -> Text {
         let mut lines = Vec::with_capacity(rows.len() + 3);
         if title.width() * 4 <= self.room() * 3 {
             lines.push(self.bar(title));
         } else {
             lines.push(self.bar(Line::new()));
-            lines.push(self.tag().append(title));
+            lines.push(self.indent().append(title));
         }
-        lines.extend(rows.into_iter().map(|row| self.tag().append(row)));
+        lines.extend(rows.into_iter().map(|row| self.indent().append(row)));
         lines.push(self.bar(foot));
         Text { lines }
     }
@@ -241,18 +249,31 @@ impl Ui {
     /// and the like, so in the colour of its tone). The plugin's `prefix` at
     /// its start goes, the tag stands there. A text of several lines becomes a
     /// panel with its first line as the title (and its last line as the bottom
-    /// bar when that is one already); a text that starts with a bar is a panel
-    /// already and only gets the tag where it has none. Empty text (a disabled
-    /// message) stays empty.
+    /// bar when that is one already). A text that starts with a bar is a panel
+    /// already: a bar without the tag gets it, another line with neither the
+    /// tag nor [`Ui::indent`] gets the indent. Empty text (a disabled message)
+    /// stays empty.
     pub fn admin(&self, lang: &Lang, text: Text) -> Text {
         let ruled = |l: &Line| l.segments.iter().any(|s| s.style.strikethrough);
         let mut lines = text.lines;
         let Some(first) = lines.first_mut() else { return Text::new() };
         *first = unprefixed(lang, std::mem::take(first));
-        let tag = self.tag();
+        let (tag, indent) = (self.tag(), self.indent());
         let tagged = |l: Line| if starts_with(&l, &tag) { l } else { tag.clone().append(l) };
-        if lines.len() == 1 || lines.first().is_some_and(ruled) {
+        if lines.len() == 1 {
             return Text { lines: lines.into_iter().map(tagged).collect() };
+        }
+        if lines.first().is_some_and(ruled) {
+            let dressed = |l: Line| {
+                if ruled(&l) {
+                    tagged(l)
+                } else if starts_with(&l, &tag) || starts_with(&l, &indent) {
+                    l
+                } else {
+                    indent.clone().append(l)
+                }
+            };
+            return Text { lines: lines.into_iter().map(dressed).collect() };
         }
         let title = lines.remove(0);
         let bottom = if lines.last().is_some_and(ruled) { lines.pop() } else { None };
@@ -285,7 +306,7 @@ impl Ui {
         };
         if own.is_none() {
             for line in lines.iter_mut().skip(1) {
-                *line = rich::pad(self.tag_width()).append(std::mem::take(line));
+                *line = self.indent().append(std::mem::take(line));
             }
         }
         Text { lines }
@@ -306,14 +327,14 @@ impl Ui {
         (!prefix.trim().is_empty() && prefix != old).then(|| Line::parse(&prefix))
     }
 
-    /// The text for the console: the plugin's `prefix` taken off, no tag, no
-    /// bars (a bar becomes its middle, a title or the page), no colours or
-    /// actions.
+    /// The text for the console: the plugin's `prefix` taken off, no tag or
+    /// indent, no bars (a bar becomes its middle, a title or the page), no
+    /// colours or actions.
     pub fn console(&self, lang: &Lang, text: Text) -> Text {
-        let tag = self.tag().plain();
+        let (tag, indent) = (self.tag().plain(), self.indent());
         let mut lines = Vec::with_capacity(text.lines.len());
         for (i, line) in text.lines.into_iter().enumerate() {
-            let line = if i == 0 { unprefixed(lang, line) } else { line };
+            let line = without(if i == 0 { unprefixed(lang, line) } else { line }, &indent);
             let plain = line.plain();
             let plain = plain.strip_prefix(tag.as_str()).unwrap_or(&plain);
             let ruled = line.segments.iter().any(|s| s.style.strikethrough);
@@ -336,9 +357,13 @@ fn starts_with(line: &Line, start: &Line) -> bool {
 /// `line` without the plugin's `prefix` at its start ([`style::message`]
 /// puts it there).
 fn unprefixed(lang: &Lang, line: Line) -> Line {
-    let prefix = style::prefix(lang);
-    if starts_with(&line, &prefix) {
-        Line { segments: line.segments.into_iter().skip(prefix.segments.len()).collect() }
+    without(line, &style::prefix(lang))
+}
+
+/// `line` without `start` at its start ([`starts_with`]).
+fn without(line: Line, start: &Line) -> Line {
+    if starts_with(&line, start) {
+        Line { segments: line.segments.into_iter().skip(start.segments.len()).collect() }
     } else {
         line
     }

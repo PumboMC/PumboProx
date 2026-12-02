@@ -111,6 +111,8 @@ mod panels {
     use crate::ui::*;
 
     const PP: &str = "&8[&#f28c28&lP&#ffd54f&lP&8] ";
+    /// Spaces as wide as a tag of 26 px: four plain ones and two bold ones.
+    const IN: &str = "&r    &l  &r";
 
     fn lang(prefix: &str) -> Lang {
         let file = format!("prefix: \"{prefix}\"\ncheck: \"{{0}} for {{1}}: {{2}}\"\nlogged-in: Logged in.\n");
@@ -131,7 +133,9 @@ mod panels {
         }
     }
 
-    /// R3 of the mockups, written by PumboPerms (`/pp groups`).
+    /// R3 of the mockups (`/pp groups`) as a panel of the kit: the rows start
+    /// with spaces as wide as the tag. PumboPerms draws its views with code of
+    /// its own and keeps its tag on every row.
     #[test]
     fn a_list_like_perms() {
         let ui = Ui::new(PERMS);
@@ -147,14 +151,15 @@ mod panels {
         let mut want = vec![format!(
             "{PP}&#f28c28&m                             &r &#ffd54fGroups: &f5&r &#ffd54f&m                             "
         )];
-        want.extend(rows.iter().map(|r| format!("{PP}&r{r}")));
+        want.extend(rows.iter().map(|r| format!("{IN}{r}")));
         want.push(format!(
             "{PP}&#f28c28&m                                    &#ffd54f&m                                    "
         ));
         lines(&text, &want.iter().map(String::as_str).collect::<Vec<_>>());
     }
 
-    /// R4 of the mockups (`/pp group vip info`): fields, sections, items.
+    /// R4 of the mockups (`/pp group vip info`): fields, sections, items, as
+    /// in [`a_list_like_perms`].
     #[test]
     fn a_view_like_perms() {
         let ui = Ui::new(PERMS);
@@ -182,7 +187,7 @@ mod panels {
                 "{PP}&#f28c28&m                             &r &#ffd54fGroup &fvip&r &#ffd54f&m                             "
             ),
         );
-        same(&text.lines[6], &format!("{PP}&r    &8• &fdefault"));
+        same(&text.lines[6], &format!("{IN}    &8• &fdefault"));
     }
 
     /// R10 of the mockups (`permission check`): a reply of two lines gets
@@ -200,12 +205,30 @@ mod panels {
                 &format!(
                     "{PP}&#f28c28&m                      &r &fkit.vip&#ffd54f for &fSteve&#ffd54f: &atrue&r &#ffd54f&m                      "
                 ),
-                &format!("{PP}&#ffc27a  decided by group &fvip&#ffc27a: &fkit.vip&#ffc27a "),
+                &format!("{IN}&#ffc27a  decided by group &fvip&#ffc27a: &fkit.vip&#ffc27a "),
                 &format!(
                     "{PP}&#f28c28&m                                    &#ffd54f&m                                    "
                 ),
             ],
         );
+    }
+
+    /// A panel passed through [`Ui::admin`] (TabascoUI dresses every reply)
+    /// stays as it is; one made by hand gets the tag on its bars and the
+    /// indent on its rows.
+    #[test]
+    fn an_admin_reply_keeps_the_tag_off_the_rows_of_a_panel() {
+        let ui = Ui::new(TABASCO);
+        let lang = lang("");
+        let rows = vec![ui.field_value("Teams", "tb_nalex"), ui.text_row(Line::parse("&aThe server has the same."))];
+        let panel = ui.panel(Line::parse("&#ff7a45Player &fAlex"), rows.clone(), Line::new());
+        assert_eq!(ui.admin(&lang, panel.clone()), panel);
+        assert_eq!(panel.lines[1].plain(), "        Teams: tb_nalex");
+        let bar = || style::bar(Line::new(), ui.room(), ui.palette.dark, ui.palette.light);
+        let mut by_hand = Text::from(bar());
+        by_hand.extend(Text { lines: rows.clone() });
+        by_hand.push(bar());
+        assert_eq!(ui.admin(&lang, by_hand), ui.panel(Line::new(), rows, Line::new()));
     }
 
     #[test]
@@ -236,7 +259,7 @@ mod panels {
         let text = ui.panel(title, vec![Line::parse("  &8none")], Line::new());
         assert_eq!(text.lines.len(), 4);
         assert!(text.lines[0].segments.iter().skip(4).all(|s| s.style.strikethrough));
-        assert!(text.lines[1].plain().starts_with("[PB] Accounts sharing"));
+        assert!(text.lines[1].plain().starts_with("      Accounts sharing"));
     }
 
     /// S3 of the mockups: the three states of a bar with pages, an empty list.
@@ -263,7 +286,7 @@ mod panels {
                 &format!(
                     "{tag}&#a45cff&m                           &r &#c9a0ffActive bans: &f0&r &#c9a0ff&m                           "
                 ),
-                &format!("{tag}&r  &8none"),
+                &format!("{IN}  &8none"),
                 &format!(
                     "{tag}&#a45cff&m                                    &#c9a0ff&m                                    "
                 ),
@@ -323,6 +346,10 @@ mod panels {
         let console = ui.console(&lang, reply);
         assert_eq!(console.plain(), "Logged in.");
         assert!(console.lines[0].segments.iter().all(|s| s.style == crate::text::Style::default()));
+        // the indent of a tag of 24 px goes too
+        let ui = Ui::new(TABASCO);
+        let panel = ui.panel(Line::parse("Player Alex"), vec![ui.field_value("Teams", "tb_nalex")], Line::new());
+        assert_eq!(ui.console(&lang, panel).plain(), "Player Alex\n  Teams: tb_nalex");
     }
 }
 
