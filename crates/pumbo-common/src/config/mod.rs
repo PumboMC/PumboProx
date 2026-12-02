@@ -169,9 +169,10 @@ pub fn old_files(dir: &str) -> Vec<Warning> {
 /// What was written is also kept in `.generated/` next to the file, so a new
 /// version of the plugin can tell whether the admin changed it. A file nobody
 /// changed follows the new template (a config only when none of its values
-/// changed, so the values in force never change by themselves); a changed
-/// file stays, with a warning naming the options it lacks and the ones that
-/// still have the previous built-in value. A deleted file comes back. A file
+/// changed, so the values in force never change by themselves). A changed
+/// message file follows it line by line (the admin's lines stay, see
+/// `lang::follow`); a changed config stays, with a warning naming the options
+/// it lacks and the ones that still have the previous built-in value. A deleted file comes back. A file
 /// from before the copy existed counts as unchanged when a released version
 /// wrote it as it is ([`RELEASED`]); any other one is compared with this
 /// version from now on.
@@ -254,6 +255,12 @@ fn read_or_create_known(path: &str, template: &str, known: &[u64]) -> (String, V
             Err(e) => format!("cannot write {path}: {e}"),
         };
         return (template.to_string(), vec![Warning::new(None, note)]);
+    }
+    if lang
+        && !unchanged
+        && let Some(merged) = old.as_deref().and_then(|o| crate::lang::follow(path, &text, o, template))
+    {
+        return merged;
     }
     // An unknown file without a copy is compared with this version from now on.
     if old.is_none() || (text == template && old.as_deref() != Some(template)) {

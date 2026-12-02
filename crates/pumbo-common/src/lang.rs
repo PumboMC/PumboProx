@@ -25,6 +25,10 @@ use std::collections::HashMap;
 use crate::config::Warning;
 use crate::text::{self, Args};
 
+mod follow;
+
+pub(crate) use follow::follow;
+
 /// Built-in message files of one crate, as `(language code, YAML text)`. The
 /// first entry is English and defines the keys.
 #[derive(Debug, Clone, Copy)]

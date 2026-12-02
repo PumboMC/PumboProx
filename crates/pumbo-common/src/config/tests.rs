@@ -225,17 +225,16 @@ fn untouched_lang_file_follows_update() {
 }
 
 #[test]
-fn edited_lang_file_stays_with_warning() {
+fn edited_lang_file_follows_line_by_line() {
     let (dir, path) = installed("lang-edited", OLD);
     let edited = "prefix: \"&#f28c28PumboX &8» \"\nbye: \"Stay still\"\n";
     std::fs::write(&path, edited).unwrap();
     let (text, w) = read_or_create(&path, NEW);
-    assert_eq!(text, edited);
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), edited);
-    let messages: Vec<&str> = w.iter().map(|w| w.message.as_str()).collect();
-    assert!(messages.iter().any(|m| m.contains("lacks") && m.ends_with(": hello")), "{messages:?}");
-    // `prefix` still has the old built-in text, `bye` is the admin's own
-    assert!(messages.iter().any(|m| m.contains("remove these keys") && m.ends_with(": prefix")), "{messages:?}");
+    // `prefix` still had the old built-in text, `bye` is the admin's own
+    let merged = "prefix: \"&#f28c28Pumbo&#ffff55X &8» \"\nbye: \"Stay still\"\nhello: \"Hi\"\n";
+    assert_eq!(text, merged);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), merged);
+    assert!(w.len() == 1 && w[0].message.contains("line by line"), "{w:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -262,9 +261,10 @@ fn unknown_file_without_copy_is_compared_from_now_on() {
     // the admin's own texts are not listed
     let (text, w) = read_or_create_known(&path, NEW, &[fnv(OLD)]);
     assert!(text == own && w.is_empty(), "{w:?}");
+    // from now on a line with the built-in text follows the next version
     let newer = NEW.replace("Don't move", "Stand still");
     let (text, w) = read_or_create_known(&path, &newer, &[fnv(OLD)]);
-    assert!(text == own && w.len() == 1 && w[0].message.ends_with(": bye"), "{w:?}");
+    assert!(text == own.replace("Don't move", "Stand still") && w.len() == 1, "{w:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
