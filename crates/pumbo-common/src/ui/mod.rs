@@ -26,8 +26,10 @@
 //! The console gets the text without the tag, bars and colours
 //! ([`Ui::console`]).
 
+mod colors;
 mod rows;
 
+pub use colors::Colors;
 pub use rows::{Column, column, dot, filled, meter, step, strip};
 
 use crate::lang::Lang;
@@ -147,6 +149,12 @@ impl Ui {
     pub fn with_palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
         self
+    }
+
+    /// The colours of the `colors:` section of the config over the plugin's own.
+    pub fn with_colors(self, colors: &Colors) -> Self {
+        let palette = colors.palette(self.plugin.palette);
+        self.with_palette(palette)
     }
 
     /// The name in the top bar of the help as a line of its own (TabascoUI
