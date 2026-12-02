@@ -23,6 +23,17 @@ command-help-next: Następna strona
 command-help-permission: "Uprawnienie: {0}"
 command-help-click: Kliknij, żeby wpisać na czacie
 version-description: Wersja i platforma
+reloaded-warnings: "Przeładowano, ostrzeżeń: {0}; szczegóły w logu serwera."
+database-unavailable: "Baza nie działa: {0}"
+# Wtyczka odpowiada, gdy jest jeszcze zajęta czymś innym (rzadkie wywołanie
+# zagnieżdżone); {0} to nazwa wtyczki. Drugi tekst to ekran wyrzucenia, pokazany
+# tak, jak jest napisany.
+plugin-busy: "{0} jest zajęty, spróbuj ponownie."
+plugin-busy-join: "&c{0} jest zajęty, wejdź ponownie."
+# Panele: pusta wartość albo lista i to, co robi kliknięcie w wiersz.
+view-none: brak
+view-click-show: Kliknij, żeby zobaczyć
+view-click-copy: Kliknij, żeby skopiować
 version-platform: Platforma
 time-permanent: na zawsze
 time-day: "{0} dzień|{0} dni|{0} dni"

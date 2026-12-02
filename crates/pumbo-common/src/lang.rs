@@ -87,14 +87,21 @@ impl Lang {
     }
 
     /// Default content of `lang/<code>.yml`: the built-in files of every bundle
-    /// in that language (English where a bundle has no such translation).
+    /// in that language (English where a bundle has no such translation). A
+    /// key that a later bundle sets again is written only there, where its
+    /// text wins, so the file has every key once.
     pub fn template(bundles: &[Bundle], code: &str) -> String {
+        let text_of = |b: &Bundle| b.file(code).or_else(|| b.files.first().map(|(_, t)| *t)).unwrap_or("");
         let mut out = String::new();
-        for b in bundles {
-            let text = b.file(code).or_else(|| b.files.first().map(|(_, t)| *t)).unwrap_or("");
+        for (i, b) in bundles.iter().enumerate() {
+            let later: Vec<&str> =
+                bundles.iter().skip(i + 1).flat_map(|l| text_of(l).lines().filter_map(key_of)).collect();
             out.push_str(&format!("# --- {} ---\n", b.name));
-            out.push_str(text.trim_end());
-            out.push_str("\n\n");
+            for line in text_of(b).trim_end().lines().filter(|l| key_of(l).is_none_or(|k| !later.contains(&k))) {
+                out.push_str(line);
+                out.push('\n');
+            }
+            out.push('\n');
         }
         out
     }
@@ -209,6 +216,17 @@ pub fn plural_index(code: &str, n: u64) -> usize {
     }
 }
 
+/// The key of a `key: text` line of a message file (`None` for comments,
+/// blank lines and the lines of a text over several lines).
+fn key_of(line: &str) -> Option<&str> {
+    if line.starts_with(char::is_whitespace) || line.starts_with('#') {
+        return None;
+    }
+    let (key, _) = line.split_once(':')?;
+    let key = key.trim();
+    (!key.is_empty() && !key.contains(char::is_whitespace)).then_some(key)
+}
+
 fn overlay(messages: &mut HashMap<String, String>, from: HashMap<String, String>, mut w: Option<&mut Vec<Warning>>) {
     for (k, v) in from {
         match messages.get_mut(&k) {
@@ -296,6 +314,37 @@ mod tests {
         assert_eq!(check_bundle(&COMMON), Vec::<String>::new());
     }
 
+    /// The texts of the chat look that every plugin shares, and the ones
+    /// PumboPerms shows, which stay as they are.
+    #[test]
+    fn shared_texts_of_the_chat_look() {
+        let (en, w) = Lang::load(&[COMMON], "en", None);
+        assert!(w.is_empty(), "{w:?}");
+        let (pl, w) = Lang::load(&[COMMON], "pl", None);
+        assert!(w.is_empty(), "{w:?}");
+        for key in [
+            "plugin-busy",
+            "plugin-busy-join",
+            "reloaded-warnings",
+            "database-unavailable",
+            "view-none",
+            "view-click-show",
+            "view-click-copy",
+        ] {
+            assert!(en.has(key) && pl.has(key), "{key}");
+            assert_ne!(en.get(key), pl.get(key), "{key} is not translated");
+        }
+        assert_eq!(en.fmt("plugin-busy", &["PumboAuth"]), "PumboAuth is busy, please try again.");
+        assert_eq!(pl.fmt("plugin-busy-join", &["PumboAuth"]), "&cPumboAuth jest zajęty, wejdź ponownie.");
+        assert_eq!(pl.fmt("reloaded-warnings", &["2"]), "Przeładowano, ostrzeżeń: 2; szczegóły w logu serwera.");
+        assert_eq!(en.get("command-usage"), "Usage: {0}");
+        assert_eq!(en.get("command-unknown"), "Unknown subcommand {0}. Use {1}.");
+        assert_eq!(en.get("command-no-permission"), "You don't have permission to do that.");
+        assert_eq!(en.get("command-help-hint"), "Hover a command for details, click to type it.");
+        assert_eq!(en.get("command-help-click"), "Click to type it in chat");
+        assert_eq!(en.get("command-help-permission"), "Permission: {0}");
+    }
+
     #[test]
     fn layers_override_in_order() {
         let (l, w) = Lang::load(&[COMMON, PLUGIN], "pl", Some("prefix: \"<P> \"\n"));
@@ -368,6 +417,25 @@ mod tests {
         // fewer forms than the rule needs: the last one
         let (short, _) = Lang::load(&[COMMON], "pl", Some("time-day: \"{0} d\"\n"));
         assert_eq!(short.plural("time-day", 5), "5 d");
+    }
+
+    /// A plugin that sets a common key again (`reloaded-warnings`) still gets
+    /// a template with every key once, its own text in force.
+    #[test]
+    fn template_writes_a_key_once() {
+        const OWN: Bundle = Bundle {
+            name: "own",
+            files: &[("en", "# Own texts.\nreloaded-warnings: Reloaded, {0} warnings.\nown: Mine.\n")],
+        };
+        let template = Lang::template(&[COMMON, OWN], "en");
+        assert_eq!(template.matches("reloaded-warnings:").count(), 1, "{template}");
+        let (lang, w) = Lang::load(&[COMMON, OWN], "en", Some(&template));
+        assert!(w.is_empty(), "{w:?}");
+        assert_eq!(lang.fmt("reloaded-warnings", &["2"]), "Reloaded, 2 warnings.");
+        assert!(template.contains("# Own texts.\nreloaded-warnings: Reloaded, {0} warnings.\nown: Mine.\n"));
+        // without repeated keys the template is the files as they are
+        let plain = Lang::template(&[COMMON], "en");
+        assert_eq!(plain, format!("# --- common ---\n{}\n\n", include_str!("../lang/en.yml").trim_end()));
     }
 
     #[test]

@@ -23,6 +23,17 @@ command-help-next: Next page
 command-help-permission: "Permission: {0}"
 command-help-click: Click to type it in chat
 version-description: Version and platform
+reloaded-warnings: Reloaded with {0} warnings, see the server log.
+database-unavailable: "The database is not available: {0}"
+# A plugin answers while it is still busy with something else (a rare nested
+# call); {0} is the name of the plugin. The second one is a kick screen, shown
+# as written.
+plugin-busy: "{0} is busy, please try again."
+plugin-busy-join: "&c{0} is busy, please join again."
+# Panels: an empty value or list, and what a click on a row does.
+view-none: none
+view-click-show: Click to show
+view-click-copy: Click to copy
 version-platform: Platform
 time-permanent: permanent
 time-day: "{0} day|{0} days"
