@@ -148,7 +148,7 @@ Every change: [changelog](CHANGELOG.md).
 | 🌉<br>[**PumboBridge**](https://github.com/PumboMC/PumboBridge) | Lets the proxy act inside each server: teleports within the world, game modes, inventories, ranks, TPS | ✅ | ✅ | ![beta](https://img.shields.io/badge/-beta-orange) |
 | 📦<br>**PumboPM** | Plugin manager: install, update and turn plugins on and off from the proxy | 🔜 | 🔜 | ![coming soon](https://img.shields.io/badge/-coming%20soon-lightgrey) |
 | 🏷️<br>**PumboPHAPI** | Placeholders for every plugin on a standalone Pumpkin server (the proxy has its own built in) | | 🔜 | ![coming soon](https://img.shields.io/badge/-coming%20soon-lightgrey) |
-| 📋<br>**PumboTabasco** | Tab list, scoreboard, boss bars, name tags and network chat | 🔜 | | ![coming soon](https://img.shields.io/badge/-coming%20soon-lightgrey) |
+| 📋<br>**TabascoUI** | Tab list, scoreboard, boss bars, name tags and network chat | 🔜 | | ![coming soon](https://img.shields.io/badge/-coming%20soon-lightgrey) |
 | 🗄️<br>**PumboDB** | One SQL database for all Pumbo plugins: SQLite, MySQL, MariaDB, PostgreSQL | 🔜 | 🔜 | ![coming soon](https://img.shields.io/badge/-coming%20soon-lightgrey) |
 | 🏠<br>**PumboCore** | Everyday essentials: `/home`, `/spawn`, `/tp` and more | 🔜 | 🔜 | ![coming soon](https://img.shields.io/badge/-coming%20soon-lightgrey) |
 | 🏰<br>**PumboGuard** | Region protection, managed from the proxy | 🔜 | 🔜 | ![coming soon](https://img.shields.io/badge/-coming%20soon-lightgrey) |
@@ -231,7 +231,7 @@ Every command and permission: [Commands](docs/commands.md).
 | 🔜 | HTTP API for panels and hosting: servers, players, bans | planned |
 | 🔜 | Ready templates for hosting panels, setup wizard, signed Windows files | planned |
 | 🔜 | Translation in both directions (newer clients on older servers) | planned |
-| 🔜 | PumboPM, PumboPHAPI, PumboTabasco, PumboDB, PumboCore, PumboGuard | planned |
+| 🔜 | PumboPM, PumboPHAPI, TabascoUI, PumboDB, PumboCore, PumboGuard | planned |
 | 🔜 | Web panel built into the proxy | planned |
 | 🔜 | Clients older than 1.21, in our own translator | planned |
 | 🔜 | Bedrock players | planned |
@@ -244,7 +244,7 @@ Every command and permission: [Commands](docs/commands.md).
 - **Tab completion for plugin commands is partial.** For a plugin command the proxy suggests the plugin's subcommands and then the names of online players. Suggestions for every argument (durations, group names, servers) come once plugins can answer completions themselves.
 - A server on the older Pumpkin 0.1.0-dev (Minecraft 26.2) accepts only 26.2 players for now; every version will be able to join it once the translation works in both directions.
 - A big refactor of the code is planned.
-- **PumboPM, PumboPHAPI, PumboTabasco, PumboDB, PumboCore and PumboGuard are planned**, not part of this release. PumboDB will be one shared SQL database (SQLite, MySQL, MariaDB, PostgreSQL) for all Pumbo plugins.
+- **PumboPM, PumboPHAPI, TabascoUI, PumboDB, PumboCore and PumboGuard are planned**, not part of this release. PumboDB will be one shared SQL database (SQLite, MySQL, MariaDB, PostgreSQL) for all Pumbo plugins.
 - `/prox download paper` answers "coming soon": Paper servers from the proxy come in a later beta.
 
 ## Contributing

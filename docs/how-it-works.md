@@ -33,7 +33,7 @@ PumboProx ───────────────────────�
     ├── PumboBans      bans, mutes, warnings
     ├── PumboPerms     ranks and permissions for the whole network
     ├── PumboPM        plugin manager                           (soon)
-    ├── PumboTabasco   tab list, scoreboard, boss bars, chat    (soon)
+    ├── TabascoUI      tab list, scoreboard, boss bars, chat    (soon)
     ├── PumboDB        one database for all Pumbo plugins       (soon)
     ├── PumboCore      /home, /spawn, /tp …                     (soon)
     └── PumboGuard     region protection                        (soon)
