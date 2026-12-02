@@ -15,7 +15,7 @@ The Pumbo plugins share one look in chat: the layout of PumboPerms, in the colou
 | Tag `[PF]` | in front of the two bars; the lines between them start with spaces as wide as the tag | yes | no: an indent and a dot in the plugin's colour, so the text starts in the same column |
 | Code | `Ui::panel` | `Ui::admin` | `Ui::player` |
 
-A reply of several lines becomes a panel with its first line as the title. Tables (`Ui::table`) keep each column in one pixel in every row, and a long cell is cut with `...` so a row fits the chat (320 px). The console gets the same text without the tag, the bars and colours (`Ui::console`).
+A reply of several lines becomes a panel with its first line as the title. A line longer than the chat goes on under its own text, not under the tag or the dot (in a chat of the default width; a narrower chat and Bedrock clients wrap lines their own way). Tables (`Ui::table`) keep each column in one pixel in every row, and a long cell is cut with `...` so a row fits the chat (320 px). The console gets the same text without the tag, the bars and colours (`Ui::console`).
 
 ```rust
 use pumbo_common::rich::Line;

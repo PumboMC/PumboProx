@@ -231,6 +231,27 @@ mod panels {
         assert_eq!(ui.admin(&lang, by_hand), ui.panel(Line::new(), rows, Line::new()));
     }
 
+    /// A line too long for the chat goes on under its text, not under the
+    /// tag or the dot (`/ui export`, the path is one word of 216 px).
+    #[test]
+    fn a_long_line_goes_on_in_the_column_of_the_text() {
+        let ui = Ui::new(TABASCO);
+        let lang = lang("");
+        let path = "export/tabasco-2026-11-13-221504.json";
+        let long = || Text::parse(&format!("&aExported to &f{path}&a. The images stay in images/: copy them along."));
+        let rest = "\n      The images stay in images/: copy them along.";
+        let reply = ui.admin(&lang, long());
+        assert_eq!(reply.plain(), format!("[UI] Exported to {path}.{rest}"));
+        assert!(reply.lines.iter().all(|l| l.width() <= crate::rich::CHAT_WIDTH));
+        // a message to a player after the dot, and its second line
+        let mut said = long();
+        said.push(Line::parse("&7second"));
+        assert_eq!(ui.player(&lang, said).plain(), format!("    • Exported to {path}.{rest}\n      second"));
+        // after the server's own prefix the client wraps it
+        let own = self::lang("&#7cc0ffSkyBlock &8» ");
+        assert_eq!(ui.player(&own, long()).lines.len(), 1);
+    }
+
     #[test]
     fn one_line_stays_one_line_and_the_old_prefix_goes() {
         let ui = Ui::new(FILTER);

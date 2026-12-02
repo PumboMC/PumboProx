@@ -246,7 +246,8 @@ impl Ui {
     }
 
     /// An admin reply: the tag, then the text (made with [`style::message`]
-    /// and the like, so in the colour of its tone). The plugin's `prefix` at
+    /// and the like, so in the colour of its tone); a line too long for the
+    /// chat goes on in the column of the text. The plugin's `prefix` at
     /// its start goes, the tag stands there. A text of several lines becomes a
     /// panel with its first line as the title (and its last line as the bottom
     /// bar when that is one already). A text that starts with a bar is a panel
@@ -261,7 +262,8 @@ impl Ui {
         let (tag, indent) = (self.tag(), self.indent());
         let tagged = |l: Line| if starts_with(&l, &tag) { l } else { tag.clone().append(l) };
         if lines.len() == 1 {
-            return Text { lines: lines.into_iter().map(tagged).collect() };
+            let dressed = lines.first().is_some_and(|l| starts_with(l, &tag));
+            return if dressed { Text { lines } } else { self.hang(tag.clone(), lines) };
         }
         if lines.first().is_some_and(ruled) {
             let dressed = |l: Line| {
@@ -286,9 +288,10 @@ impl Ui {
     }
 
     /// A message to a player as a player: the indent and a dot in the light
-    /// colour (26 px together, as wide as the tag), then the text; the
-    /// server's own `prefix` stands in place of both. Lines after the first
-    /// start in the same column.
+    /// colour (26 px together, as wide as the tag), then the text. Lines after
+    /// the first, and the rest of a line too long for the chat, start in the
+    /// same column. The server's own `prefix` stands in place of the indent
+    /// and the dot, and the lines after it stay as they are.
     pub fn player(&self, lang: &Lang, text: Text) -> Text {
         self.player_dot(lang, text, self.palette.light)
     }
@@ -296,20 +299,25 @@ impl Ui {
     /// [`Ui::player`] with a dot in another colour (PumboBans: the colour of
     /// the punishment).
     pub fn player_dot(&self, lang: &Lang, text: Text, dot: Color) -> Text {
-        let mut lines = text.lines;
-        let Some(first) = lines.first_mut() else { return Text::new() };
-        let body = unprefixed(lang, std::mem::take(first));
-        let own = self.own_prefix(lang);
-        *first = match &own {
-            Some(prefix) => prefix.clone().append(body),
-            None => self.lead(dot).append(body),
-        };
-        if own.is_none() {
-            for line in lines.iter_mut().skip(1) {
-                *line = self.indent().append(std::mem::take(line));
-            }
+        let mut lines = text.lines.into_iter();
+        let Some(first) = lines.next() else { return Text::new() };
+        let first = unprefixed(lang, first);
+        match self.own_prefix(lang) {
+            Some(prefix) => Text { lines: std::iter::once(prefix.append(first)).chain(lines).collect() },
+            None => self.hang(self.lead(dot), std::iter::once(first).chain(lines).collect()),
         }
-        Text { lines }
+    }
+
+    /// `lines` cut at spaces to the room after the tag ([`Line::wrap`]): the
+    /// first part after `first`, every other part after [`Ui::indent`], so the
+    /// text stays in one column.
+    fn hang(&self, first: Line, lines: Vec<Line>) -> Text {
+        let parts = lines.into_iter().flat_map(|line| line.wrap(self.room()));
+        let lines = parts.enumerate().map(|(i, part)| {
+            let lead = if i == 0 { first.clone() } else { self.indent() };
+            lead.append(part)
+        });
+        Text { lines: lines.collect() }
     }
 
     /// The indent and the dot of a message to a player.

@@ -191,6 +191,60 @@ impl Line {
         }
         Self { segments: out }
     }
+
+    /// The line in parts of at most `max` pixels, cut where a space is: the
+    /// space at a cut goes, a word wider than `max` stays whole in a part of
+    /// its own. Every part keeps the styles, clicks and tooltips of the
+    /// segments it has text of. A line that fits stays as it is.
+    pub fn wrap(self, max: u32) -> Vec<Self> {
+        if self.width() <= max {
+            return vec![self];
+        }
+        // Text as (index of its segment, text); neighbours of one segment join.
+        type Runs = Vec<(usize, String)>;
+        fn add(to: &mut Runs, i: usize, text: &str) {
+            match to.last_mut() {
+                Some((j, t)) if *j == i => t.push_str(text),
+                _ => to.push((i, text.to_string())),
+            }
+        }
+        let width = |runs: &Runs| -> u32 {
+            runs.iter().map(|(i, t)| text_width(t, self.segments.get(*i).is_some_and(|s| s.style.bold))).sum()
+        };
+        // The words, each with the spaces in front of it; a word may run over
+        // several segments.
+        let mut words: Vec<(Runs, Runs)> = vec![(Vec::new(), Vec::new())];
+        for (i, seg) in self.segments.iter().enumerate() {
+            for c in seg.text.chars() {
+                match words.last_mut() {
+                    Some((_, word)) if c != ' ' => add(word, i, c.encode_utf8(&mut [0; 4])),
+                    Some((spaces, word)) if word.is_empty() => add(spaces, i, " "),
+                    _ => words.push((vec![(i, " ".to_string())], Vec::new())),
+                }
+            }
+        }
+        let mut parts: Vec<Runs> = vec![Vec::new()];
+        let mut used = 0;
+        for (spaces, word) in words {
+            let (s, w) = (width(&spaces), width(&word));
+            match parts.last_mut() {
+                Some(part) if part.is_empty() || used + s + w <= max => {
+                    for (i, t) in spaces.iter().chain(&word) {
+                        add(part, *i, t);
+                    }
+                    used += s + w;
+                }
+                // spaces at the end that do not fit
+                _ if word.is_empty() => {}
+                _ => {
+                    parts.push(word);
+                    used = w;
+                }
+            }
+        }
+        let segment = |(i, text): (usize, String)| self.segments.get(i).map(|s| Segment { text, ..s.clone() });
+        parts.into_iter().map(|part| Self { segments: part.into_iter().filter_map(segment).collect() }).collect()
+    }
 }
 
 impl From<Segment> for Line {
@@ -616,5 +670,35 @@ mod tests {
         assert!(long.plain().starts_with(cut.plain().trim_end_matches("...")));
         // a space before the cut is dropped
         assert_eq!(Line::parse("abcdef ghijklmnop").truncate(48).plain(), "abcdef...");
+    }
+
+    #[test]
+    fn wraps_at_spaces() {
+        let short = Line::parse("&eshort &7line");
+        assert_eq!(short.clone().wrap(100), vec![short]);
+        // `/ui export` after a tag of 24 px: the path is one word of 216 px
+        let path = "export/tabasco-2026-11-13-221504.json";
+        let line = Line::parse(&format!("&aExported to &f{path}&a. The images stay in images/: copy them along."))
+            .on_click(Click::Copy("x".into()));
+        let parts = line.wrap(296);
+        let plain: Vec<String> = parts.iter().map(Line::plain).collect();
+        assert_eq!(plain, [&format!("Exported to {path}."), "The images stay in images/: copy them along."]);
+        assert!(parts.iter().all(|p| p.width() <= 296));
+        // a word keeps its colours, every part the click
+        let green = Style::colored(Color::Named(Named::Green));
+        assert_eq!(
+            parts[0].segments[1],
+            Segment::colored(path, Color::Named(Named::White)).on_click(Click::Copy("x".into()))
+        );
+        assert_eq!((parts[0].segments[2].text.as_str(), parts[0].segments[2].style), (".", green));
+        assert!(parts.iter().flat_map(|p| &p.segments).all(|s| s.click == Some(Click::Copy("x".into()))));
+        // a word wider than the room stays whole
+        let parts = Line::parse("ab &lbold&r abcdefghijklmnopqrstuvwxyz cd").wrap(60);
+        let plain: Vec<String> = parts.iter().map(Line::plain).collect();
+        assert_eq!(plain, ["ab bold", "abcdefghijklmnopqrstuvwxyz", "cd"]);
+        assert!(parts[0].segments[1].style.bold);
+        // spaces at the end stay while they fit
+        assert_eq!(Line::parse("aaaaa aaaaa      ").wrap(66), vec![Line::parse("aaaaa aaaaa")]);
+        assert_eq!(Line::parse("aaaaa aaaaa aa  ").wrap(66)[1], Line::parse("aa  "));
     }
 }
