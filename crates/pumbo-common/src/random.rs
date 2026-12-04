@@ -8,13 +8,23 @@ use crate::clock::now_ms;
 /// Fills `buf` with OS randomness. Falls back to a time-seeded generator so that
 /// a failing entropy source never aborts the plugin.
 pub fn random_bytes(buf: &mut [u8]) {
-    if OsRng.try_fill_bytes(buf).is_ok() {
+    if os_random(buf) {
         return;
     }
     let mut rng = Rng::new(now_ms() ^ 0x9E37_79B9_7F4A_7C15);
     for b in buf.iter_mut() {
         *b = (rng.next_u32() & 0xFF) as u8;
     }
+}
+
+fn os_random(buf: &mut [u8]) -> bool {
+    OsRng.try_fill_bytes(buf).is_ok()
+}
+
+/// Fills `buf` with OS randomness, or fails: for secrets (keys, salts,
+/// recovery codes), where a guessable fallback must never stand in.
+pub fn secure_random_bytes(buf: &mut [u8]) -> Result<(), String> {
+    if os_random(buf) { Ok(()) } else { Err("the system gives no randomness".into()) }
 }
 
 pub fn random_u64() -> u64 {
@@ -70,6 +80,13 @@ impl Rng {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn secure_random_bytes_come_from_the_system() {
+        let (mut a, mut b) = ([0u8; 32], [0u8; 32]);
+        assert!(secure_random_bytes(&mut a).is_ok() && secure_random_bytes(&mut b).is_ok());
+        assert_ne!(a, b);
+    }
 
     #[test]
     fn rng_is_deterministic() {
