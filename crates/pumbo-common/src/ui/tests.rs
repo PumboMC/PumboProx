@@ -241,7 +241,7 @@ mod panels {
         let long = || Text::parse(&format!("&aExported to &f{path}&a. The images stay in images/: copy them along."));
         let rest = "\n      The images stay in images/: copy them along.";
         let reply = ui.admin(&lang, long());
-        assert_eq!(reply.plain(), format!("[UI] Exported to {path}.{rest}"));
+        assert_eq!(reply.plain(), format!("    • Exported to {path}.{rest}"));
         assert!(reply.lines.iter().all(|l| l.width() <= crate::rich::CHAT_WIDTH));
         // a message to a player after the dot, and its second line
         let mut said = long();
@@ -261,15 +261,36 @@ mod panels {
         assert_eq!(text.plain(), "PumboFilter » Logged in.");
         let reply = ui.admin(&lang, text.clone());
         assert_eq!(reply.lines.len(), 1);
-        same(&reply.lines[0], "&#0d8174[&#12b8a6&lP&#4fe3c8&lF&#0d8174] &aLogged in.");
-        // a reply that already has the tag gets no second one
+        same(&reply.lines[0], " &l   &#4fe3c8• &aLogged in.");
+        // a reply that has its dot already gets no second one
         assert_eq!(ui.admin(&lang, reply.clone()), reply);
         assert!(ui.admin(&lang, Text::new()).is_empty());
         // a usage line keeps its click on every segment
         let usage = style::usage(&lang, ui.palette.light, "/pf attack <on|off|auto>");
         let line = &ui.admin(&lang, usage).lines[0];
-        assert!(line.segments.iter().skip(4).all(|s| s.click == Some(Click::Suggest("/pf attack ".into()))));
-        assert!(line.plain().starts_with("[PF] Usage: /pf attack"));
+        assert!(line.segments.iter().skip(3).all(|s| s.click == Some(Click::Suggest("/pf attack ".into()))));
+        assert!(line.plain().starts_with("    • Usage: /pf attack"));
+    }
+
+    /// The look follows the kind of text, never whom it is about: a reply of
+    /// one line is the line a player gets about himself, after the dot or the
+    /// server's own prefix; the tag stays on the bars of panels.
+    #[test]
+    fn a_reply_of_one_line_looks_like_a_message_to_a_player() {
+        let ui = Ui::new(TABASCO);
+        for (prefix, shown) in [
+            ("", "    • Logged in."),
+            ("&#f28c28TabascoUI &8» ", "    • Logged in."),
+            ("&#7cc0ffSkyBlock &8» ", "SkyBlock » Logged in."),
+        ] {
+            let lang = lang(prefix);
+            let text = || style::success(&lang, "logged-in", &Args::new());
+            assert_eq!(ui.admin(&lang, text()), ui.player(&lang, text()), "{prefix}");
+            assert_eq!(ui.admin(&lang, text()).plain(), shown);
+        }
+        let panel = ui.admin(&lang("&#7cc0ffSkyBlock &8» "), Text::parse("&#ff7a45Title\n  &frow"));
+        assert_eq!(panel.plain().lines().nth(1), Some("        row"));
+        assert!(panel.lines[0].plain().starts_with("[UI] "));
     }
 
     #[test]

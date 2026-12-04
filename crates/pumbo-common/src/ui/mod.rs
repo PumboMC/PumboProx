@@ -4,10 +4,9 @@
 //! Every plugin has a [`Palette`] of four colours and a tag of two letters in
 //! them (`[PA]`, `[PB]`, `[UI]`); PumboPerms keeps its own (`[PP]`, grey
 //! brackets, orange "P"). [`Ui`] holds them and draws what every plugin shows
-//! in chat: the tag in front of a line and the ruled bar after it
-//! ([`Ui::bar`]). Words come from the plugin's message files; colours, the
-//! tag, the bars and the columns come from here, so a translation never
-//! repeats colour codes.
+//! in chat: a ruled bar with the tag in front ([`Ui::bar`]). Words come from
+//! the plugin's message files; colours, the tag, the bars and the columns come
+//! from here, so a translation never repeats colour codes.
 //!
 //! A plugin writes three kinds of text:
 //!
@@ -15,14 +14,17 @@
 //!   rows, a bar at the bottom (with page arrows when there are pages), the
 //!   tag in front of the two bars and an indent as wide as the tag in front of
 //!   every other line ([`Ui::panel`]);
-//! - an **admin reply** (an answer to a staff command, a staff notification,
-//!   an error, a usage line): the tag and the sentence in the colour of its
-//!   tone; a reply of several lines becomes a panel ([`Ui::admin`]);
 //! - a **message to a player** as a player (logging in, a check, "you are
 //!   muted"): no tag, an indent and a dot `•` in the light colour, so the text
-//!   starts where it starts after a tag ([`Ui::player`]). The `prefix` message
-//!   of the plugin is empty by default; a server that writes its own stands it
-//!   in place of the indent and the dot.
+//!   starts where it starts after a tag ([`Ui::player`]);
+//! - an **admin reply** (an answer to a command, a staff notification, an
+//!   error, a usage line): one line looks like a message to a player, a reply
+//!   of several lines becomes a panel ([`Ui::admin`]).
+//!
+//! The look follows the kind of text, never whom it is about: one line has a
+//! dot in front and the colour of its tone, and the tag stands on the bars of
+//! panels only. The `prefix` message of the plugin is empty by default; a
+//! server that writes its own stands it in place of the indent and the dot.
 //!
 //! The console gets the text without the tag, bars and colours
 //! ([`Ui::console`]).
@@ -38,7 +40,7 @@ use crate::rich::{self, CHAT_WIDTH, Click, Line, Segment, Text};
 use crate::style::{self, BRAND, LABEL, MUTED, VALUE};
 use crate::text::{Color, Style};
 
-/// The dot in front of a message to a player and the space after it (3 + 4 px).
+/// The dot in front of a line and the space after it (3 + 4 px).
 const DOT: &str = "• ";
 
 /// The colours of one plugin.
@@ -166,9 +168,9 @@ impl Ui {
         self
     }
 
-    /// The tag in front of the bars of a panel and of an admin reply:
-    /// the letters in bold, the dark one first, in brackets of their own
-    /// shade (`&#3663b3[&#4d8dff&lP&#7cc0ff&lA&#3663b3] `).
+    /// The tag in front of the bars of a panel: the letters in bold, the dark
+    /// one first, in brackets of their own shade
+    /// (`&#3663b3[&#4d8dff&lP&#7cc0ff&lA&#3663b3] `).
     pub fn tag(&self) -> Line {
         let p = &self.palette;
         let [first, second] = self.plugin.letters;
@@ -245,15 +247,15 @@ impl Ui {
             .with(arrow("▶", page + 1, page < pages))
     }
 
-    /// An admin reply: the tag, then the text (made with [`style::message`]
-    /// and the like, so in the colour of its tone); a line too long for the
-    /// chat goes on in the column of the text. The plugin's `prefix` at
-    /// its start goes, the tag stands there. A text of several lines becomes a
-    /// panel with its first line as the title (and its last line as the bottom
-    /// bar when that is one already). A text that starts with a bar is a panel
-    /// already: a bar without the tag gets it, another line with neither the
-    /// tag nor [`Ui::indent`] gets the indent. Empty text (a disabled message)
-    /// stays empty.
+    /// An admin reply (made with [`style::message`] and the like, so in the
+    /// colour of its tone). One line is a line like a message to a player
+    /// ([`Ui::player`]): the indent and the dot, or the server's own `prefix`,
+    /// in front. A text of several lines becomes a panel with its first line
+    /// as the title (and its last line as the bottom bar when that is one
+    /// already). A text that starts with a bar is a panel already: a bar
+    /// without the tag gets it, another line with neither the tag nor
+    /// [`Ui::indent`] gets the indent. The plugin's `prefix` at the start of
+    /// the text goes. Empty text (a disabled message) stays empty.
     pub fn admin(&self, lang: &Lang, text: Text) -> Text {
         let ruled = |l: &Line| l.segments.iter().any(|s| s.style.strikethrough);
         let mut lines = text.lines;
@@ -262,8 +264,9 @@ impl Ui {
         let (tag, indent) = (self.tag(), self.indent());
         let tagged = |l: Line| if starts_with(&l, &tag) { l } else { tag.clone().append(l) };
         if lines.len() == 1 {
-            let dressed = lines.first().is_some_and(|l| starts_with(l, &tag));
-            return if dressed { Text { lines } } else { self.hang(tag.clone(), lines) };
+            let lead = self.lead(self.palette.light);
+            let dressed = lines.first().is_some_and(|l| starts_with(l, &lead));
+            return if dressed { Text { lines } } else { self.player(lang, Text { lines }) };
         }
         if lines.first().is_some_and(ruled) {
             let dressed = |l: Line| {
@@ -320,15 +323,15 @@ impl Ui {
         Text { lines: lines.collect() }
     }
 
-    /// The indent and the dot of a message to a player.
+    /// The indent and the dot in front of a line, as wide as the tag.
     pub fn lead(&self, dot: Color) -> Line {
         let dot = Segment::colored(DOT, dot);
         rich::pad(self.tag_width().saturating_sub(dot.width())).with(dot)
     }
 
-    /// The server's own `prefix` for messages to players: `None` when it is
-    /// empty or still the standard prefix of the older look (`PumboAuth » `),
-    /// which an old message file keeps.
+    /// The server's own `prefix`, in place of the indent and the dot: `None`
+    /// when it is empty or still the standard prefix of the older look
+    /// (`PumboAuth » `), which an old message file keeps.
     pub fn own_prefix(&self, lang: &Lang) -> Option<Line> {
         let prefix = lang.get("prefix");
         let old = style::prefix_code(self.plugin.name, BRAND);
