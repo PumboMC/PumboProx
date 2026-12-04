@@ -496,6 +496,15 @@ fn remove_path(table: &mut Table, path: &[&str]) -> bool {
     }
 }
 
+/// `yes`, `no`, `on`, `off`, `y`, `n`, `true` and `false` in any letter case.
+fn yaml11_bool(text: &str) -> Option<bool> {
+    match text.trim().to_ascii_lowercase().as_str() {
+        "yes" | "y" | "on" | "true" => Some(true),
+        "no" | "n" | "off" | "false" => Some(false),
+        _ => None,
+    }
+}
+
 struct Merge<'a> {
     root: &'a Table,
     free: &'a [&'a str],
@@ -539,6 +548,17 @@ impl Merge<'_> {
                         Some(&full),
                         format!("option '{full}' must be a section, got {other}; using defaults"),
                     ));
+                }
+                // The YAML 1.1 words for true and false (`yes`, `off`) are text
+                // in YAML 1.2: read with a warning, so `enabled: no` never leaves
+                // a switch on.
+                (Value::Bool(_), Value::String(text)) if yaml11_bool(text).is_some() => {
+                    let b = yaml11_bool(text).unwrap_or_default();
+                    self.warnings.push(Warning::new(
+                        Some(&full),
+                        format!("'{full}: {text}' is read as {b}; write true or false"),
+                    ));
+                    target.insert(key.clone(), Value::Bool(b));
                 }
                 // Same kind of value (numbers of any kind count as one); whether it
                 // fits (an integer for a whole number, an enum name) decides `check`.

@@ -102,6 +102,28 @@ fn bad_values_fall_back_per_option() {
 }
 
 #[test]
+fn yes_no_on_off_are_read_as_true_and_false() {
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(default)]
+    struct Switches {
+        a: bool,
+        b: bool,
+        c: bool,
+    }
+    impl Default for Switches {
+        fn default() -> Self {
+            Self { a: true, b: false, c: true }
+        }
+    }
+    impl Settings for Switches {}
+    let (s, w) = load::<Switches>("a: no\nb: On\nc: maybe\n");
+    assert_eq!(s, Switches { a: false, b: true, c: true });
+    assert_eq!(options(&w), vec!["a", "b", "c"]);
+    assert!(w.iter().all(|w| !w.fatal), "{w:?}");
+    assert!(w.iter().any(|w| w.message.contains("'a: no' is read as false")), "{w:?}");
+}
+
+#[test]
 fn broken_yaml_gives_defaults_and_a_fatal_warning() {
     // `mode` indented by one space, neither under `world` nor at the top
     let (c, w) = load::<Cfg>("world:\n  name: x\n mode: fast\n");
