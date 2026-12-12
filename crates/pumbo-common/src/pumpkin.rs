@@ -111,6 +111,7 @@ pub const PUMBO_NODES: &[&str] = &[
     "pumboauth:forcepremium",
     "pumboauth:forceregister",
     "pumboauth:import",
+    "pumboauth:info",
     "pumboauth:logout",
     "pumboauth:player",
     "pumboauth:reload",
