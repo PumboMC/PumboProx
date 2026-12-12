@@ -1,6 +1,7 @@
 //! Randomness: OS entropy for secrets and a small deterministic generator for
 //! things that must be reproducible in tests (CAPTCHA images, layouts).
 
+#[cfg(not(target_env = "p3"))]
 use rand_core::{OsRng, RngCore};
 
 use crate::clock::now_ms;
@@ -17,8 +18,17 @@ pub fn random_bytes(buf: &mut [u8]) {
     }
 }
 
+#[cfg(not(target_env = "p3"))]
 fn os_random(buf: &mut [u8]) -> bool {
     OsRng.try_fill_bytes(buf).is_ok()
+}
+
+// rand_core 0.6 asks the OS through getrandom 0.2, which knows only WASI
+// preview 1: a wasm32-wasip3 plugin would import WASI 0.2 for it, and a host
+// with WASI 0.3 alone (Pumpkin 0.3.0) refuses such a plugin.
+#[cfg(target_env = "p3")]
+fn os_random(buf: &mut [u8]) -> bool {
+    getrandom::fill(buf).is_ok()
 }
 
 /// Fills `buf` with OS randomness, or fails: for secrets (keys, salts,

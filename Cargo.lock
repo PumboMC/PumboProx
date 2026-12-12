@@ -1585,6 +1585,7 @@ dependencies = [
 name = "pumbo-common"
 version = "0.2.5-beta"
 dependencies = [
+ "getrandom 0.4.3",
  "md-5",
  "rand_core 0.6.4",
  "redb",
