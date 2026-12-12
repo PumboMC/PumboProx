@@ -50,6 +50,7 @@ pub const COMMAND_NODES: &[&str] = &[
     "minecraft:command.pardon",
     "minecraft:command.pardonip",
     "minecraft:command.particle",
+    "minecraft:command.perf",
     "minecraft:command.place",
     "minecraft:command.playsound",
     "minecraft:command.posteffect",
