@@ -12,8 +12,7 @@
 //!
 //! - a **panel** (help, a list, a card, stats): a bar with the title on top,
 //!   rows, a bar at the bottom (with page arrows when there are pages), the
-//!   tag in front of the two bars and an indent as wide as the tag in front of
-//!   every other line ([`Ui::panel`]);
+//!   tag in front of every line, as in PumboPerms ([`Ui::panel`]);
 //! - a **message to a player** as a player (logging in, a check, "you are
 //!   muted"): no tag, an indent and a dot `•` in the light colour, so the text
 //!   starts where it starts after a tag ([`Ui::player`]);
@@ -22,8 +21,8 @@
 //!   of several lines becomes a panel ([`Ui::admin`]).
 //!
 //! The look follows the kind of text, never whom it is about: one line has a
-//! dot in front and the colour of its tone, and the tag stands on the bars of
-//! panels only. The `prefix` message of the plugin is empty by default; a
+//! dot in front and the colour of its tone, and the tag starts every line of a
+//! panel. The `prefix` message of the plugin is empty by default; a
 //! server that writes its own stands it in place of the indent and the dot.
 //!
 //! The console gets the text without the tag, bars and colours
@@ -185,10 +184,10 @@ impl Ui {
         self.tag().width()
     }
 
-    /// Spaces as wide as the tag: the start of a line of a panel between its
-    /// bars, so the text stands in the column it has after the tag.
+    /// The start of a line of a panel between its bars: the tag, on every
+    /// line as in PumboPerms, so the text stands in the column after it.
     pub fn indent(&self) -> Line {
-        rich::pad(self.tag_width())
+        self.tag()
     }
 
     /// The chat width left after the tag (294 px after a tag of 26 px).
@@ -213,8 +212,8 @@ impl Ui {
     /// A panel: the title in the top bar (a title wider than three quarters of
     /// the bar goes on a line of its own under a plain bar), the rows, the
     /// bottom bar with `foot` in its middle (page arrows from [`Ui::pages`], or
-    /// nothing). The bars have the tag in front, the other lines
-    /// [`Ui::indent`].
+    /// nothing). Every line has the tag in front ([`Ui::indent`] between the
+    /// bars).
     pub fn panel(&self, title: Line, rows: Vec<Line>, foot: Line) -> Text {
         let mut lines = Vec::with_capacity(rows.len() + 3);
         if title.width() * 4 <= self.room() * 3 {
@@ -252,16 +251,16 @@ impl Ui {
     /// ([`Ui::player`]): the indent and the dot, or the server's own `prefix`,
     /// in front. A text of several lines becomes a panel with its first line
     /// as the title (and its last line as the bottom bar when that is one
-    /// already). A text that starts with a bar is a panel already: a bar
-    /// without the tag gets it, another line with neither the tag nor
-    /// [`Ui::indent`] gets the indent. The plugin's `prefix` at the start of
-    /// the text goes. Empty text (a disabled message) stays empty.
+    /// already). A text that starts with a bar is a panel already: a line
+    /// without the tag gets it, in place of spaces as wide as the tag where it
+    /// has them. The plugin's `prefix` at the start of the text goes. Empty
+    /// text (a disabled message) stays empty.
     pub fn admin(&self, lang: &Lang, text: Text) -> Text {
         let ruled = |l: &Line| l.segments.iter().any(|s| s.style.strikethrough);
         let mut lines = text.lines;
         let Some(first) = lines.first_mut() else { return Text::new() };
         *first = unprefixed(lang, std::mem::take(first));
-        let (tag, indent) = (self.tag(), self.indent());
+        let (tag, pad) = (self.tag(), rich::pad(self.tag_width()));
         let tagged = |l: Line| if starts_with(&l, &tag) { l } else { tag.clone().append(l) };
         if lines.len() == 1 {
             let lead = self.lead(self.palette.light);
@@ -272,10 +271,11 @@ impl Ui {
             let dressed = |l: Line| {
                 if ruled(&l) {
                     tagged(l)
-                } else if starts_with(&l, &tag) || starts_with(&l, &indent) {
+                } else if starts_with(&l, &tag) {
                     l
                 } else {
-                    indent.clone().append(l)
+                    // the tag in place of an indent of spaces as wide as it
+                    tag.clone().append(without(l, &pad))
                 }
             };
             return Text { lines: lines.into_iter().map(dressed).collect() };
@@ -312,12 +312,12 @@ impl Ui {
     }
 
     /// `lines` cut at spaces to the room after the tag ([`Line::wrap`]): the
-    /// first part after `first`, every other part after [`Ui::indent`], so the
-    /// text stays in one column.
+    /// first part after `first`, every other part after spaces as wide as the
+    /// tag, so the text stays in one column.
     fn hang(&self, first: Line, lines: Vec<Line>) -> Text {
         let parts = lines.into_iter().flat_map(|line| line.wrap(self.room()));
         let lines = parts.enumerate().map(|(i, part)| {
-            let lead = if i == 0 { first.clone() } else { self.indent() };
+            let lead = if i == 0 { first.clone() } else { rich::pad(self.tag_width()) };
             lead.append(part)
         });
         Text { lines: lines.collect() }

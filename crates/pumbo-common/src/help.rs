@@ -20,7 +20,7 @@
 //!
 //! [`Help::palette`] draws the help in the colours of a plugin ([`crate::ui`]):
 //! the dark colour on the left half of the bars and on active arrows, the
-//! light one for command words, the tag on the bars only. Entries can then
+//! light one for command words, the tag on every line. Entries can then
 //! carry the name of their page ([`Entry::page`]: a page per section, its name
 //! in the bottom bar), their own colour, a shorter text for the line than the
 //! tooltip shows and their own click.
@@ -234,10 +234,9 @@ impl Help {
     }
 
     /// A tag in front of every chat line and a marker in front of each
-    /// command line after it (PumboPerms: `[PP] > user <player>`); with a
-    /// [`Help::palette`] the tag stands on the bars only and the lines between
-    /// them start with spaces as wide as it. The description column and the
-    /// cut to the chat width count both.
+    /// command line after it (PumboPerms: `[PP] > user <player>`), also with a
+    /// [`Help::palette`]. The description column and the cut to the chat width
+    /// count both.
     pub fn tag(mut self, tag: Line, marker: Line) -> Self {
         self.tag = tag;
         self.marker = marker;
@@ -262,7 +261,7 @@ impl Help {
     /// The colours of a plugin ([`crate::ui::Palette`]): bars from the dark
     /// to the light colour, active arrows in the dark one, command words in
     /// the light one, the bottom bar with the page as in the views
-    /// (`Punish  ◀ 1/2 ▶`), and the tag on the bars only, as in a panel
+    /// (`Punish  ◀ 1/2 ▶`), and the tag on every line, as in a panel
     /// ([`crate::ui::Ui::panel`]).
     pub fn palette(mut self, palette: Palette) -> Self {
         self.accent = palette.light;
@@ -478,10 +477,10 @@ impl Help {
         }
     }
 
-    /// The start of a line between the bars: with a palette spaces as wide
-    /// as the tag, else the tag (PumboPerms keeps it on every line).
+    /// The start of a line between the bars: the tag, on every line as in
+    /// PumboPerms.
     fn start(&self) -> Line {
-        if self.palette.is_some() { rich::pad(self.tag.width()) } else { self.tag.clone() }
+        self.tag.clone()
     }
 
     /// The chat width after the tag.

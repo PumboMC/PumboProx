@@ -12,7 +12,7 @@ The Pumbo plugins share one look in chat: the layout of PumboPerms, in the colou
 | --- | --- | --- | --- |
 | For | help, lists, cards, stats | answers to staff commands, staff notifications, errors, usage lines | what a player sees as a player: logging in, a check, "you are muted" |
 | Looks like | a bar with the title, rows, a bar at the bottom | `   • Attack mode is now on.` | `   • Check passed.` |
-| Tag `[PF]` | in front of the two bars; the lines between them start with spaces as wide as the tag | no: one line is a line like a message to a player | no: an indent and a dot in the plugin's colour, so the text starts in the same column as in a panel |
+| Tag `[PF]` | in front of every line, the two bars included, as in PumboPerms | no: one line is a line like a message to a player | no: an indent and a dot in the plugin's colour, so the text starts in the same column as in a panel |
 | Code | `Ui::panel` | `Ui::admin` | `Ui::player` |
 
 The look follows the kind of text, never whom it is about: an answer about yourself and the same answer about another player look the same. A reply of several lines becomes a panel with its first line as the title. A line longer than the chat goes on under its own text, not under the tag or the dot (in a chat of the default width; a narrower chat and Bedrock clients wrap lines their own way). Tables (`Ui::table`) keep each column in one pixel in every row, and a long cell is cut with `...` so a row fits the chat (320 px). The console gets the same text without the tag, the bars and colours (`Ui::console`).
@@ -53,7 +53,7 @@ The dark colour is the first letter of the tag, the left half of a bar, active p
 
 | Option | Where | What it does |
 | --- | --- | --- |
-| `prefix` | the plugin's message file | Stands in place of the indent and the dot in front of a line: a message to a player or an admin reply of one line. Empty by default. The standard prefix of older versions (`PumboFilter » `) counts as empty, so an old file does not bring the old look back. The bars of panels always have the tag. |
+| `prefix` | the plugin's message file | Stands in place of the indent and the dot in front of a line: a message to a player or an admin reply of one line. Empty by default. The standard prefix of older versions (`PumboFilter » `) counts as empty, so an old file does not bring the old look back. Panels always have the tag. |
 | `colors` | the plugin's `config.yml` | The four colours as `#rrggbb`: `brackets`, `dark`, `light`, `labels`. An empty value keeps the built-in colour; a wrong one gives a warning naming the option. `reload` reads them again. |
 | `commands.aliases` | the plugin's `config.yml` | Short commands (`[pf]`). The first one is the command the help shows; without aliases the help shows the full name, which always works. |
 

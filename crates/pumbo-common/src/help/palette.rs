@@ -76,14 +76,15 @@ fn bars_rows_and_pages_in_the_palette() {
             "{TAG}&#a45cff&m                 &r &#f28c28&lPumbo&#c9a0ff&lBans&8 0.1.3-beta&8 · &#c9a0ff/pb&r &#c9a0ff&m                 "
         ),
     );
-    // the row: spaces as wide as the tag, the marker, the short syntax in its
-    // own colour, the description in its column
+    // the row: the tag, the marker, the short syntax in its own colour, the
+    // description in its column
     let ban = &first.lines[1];
     let shown: String = ban.plain();
-    assert!(shown.starts_with("      > ban <player> [time] [reason]") && shown.ends_with("Ban a player"), "{shown}");
-    assert_eq!(ban.segments.iter().take(2).map(Segment::width).sum::<u32>(), Ui::new(BANS).tag_width());
+    assert!(shown.starts_with("[PB] > ban <player> [time] [reason]") && shown.ends_with("Ban a player"), "{shown}");
+    let tag = Ui::new(BANS).tag();
+    assert_eq!(ban.segments[..tag.segments.len()], tag.segments[..]);
     assert!(ban.segments.iter().any(|s| s.text.starts_with("ban ") && s.style.color == Some(RED)));
-    assert!(ban.segments.iter().skip(3).all(|s| s.click == Some(Click::Suggest("/ban ".into()))));
+    assert!(ban.segments.iter().skip(tag.segments.len() + 1).all(|s| s.click == Some(Click::Suggest("/ban ".into()))));
     let hover = ban.segments.last().unwrap().hover.as_ref().unwrap();
     assert_eq!(
         hover.plain(),
@@ -102,7 +103,7 @@ fn bars_rows_and_pages_in_the_palette() {
     assert_eq!(next.click, Some(Click::Run("/pb help 2".into())));
     assert_eq!(next.hover.as_ref().map(Text::plain).as_deref(), Some("Next page"));
     let second = help.chat(&en, 2, all);
-    assert!(second.lines[1].plain().starts_with("      > info <#id>"));
+    assert!(second.lines[1].plain().starts_with("[PB] > info <#id>"));
     assert!(second.lines.last().unwrap().plain().contains("Look up  ◀ 2/2 ▶"));
     // a sender who sees no entry of a page does not get the page
     let some = |p: &str| p != "pumbo.bans.ban";
@@ -117,7 +118,7 @@ fn bars_rows_and_pages_in_the_palette() {
         .entry(Entry::new("/pb reload", "Reload").permission("pumbo.bans.admin.reload"));
     let page = empty.chat(&en, 1, none);
     assert_eq!(page.lines.len(), 3);
-    assert_eq!(page.lines[1].plain(), "      There are no commands you can use.");
+    assert_eq!(page.lines[1].plain(), "[PB] There are no commands you can use.");
     assert!(page.lines[2].segments.iter().skip(4).all(|s| s.style.strikethrough));
 }
 
