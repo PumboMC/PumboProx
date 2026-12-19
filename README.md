@@ -18,20 +18,11 @@
 > [!NOTE]
 > PumboProx is in **beta** (0.2.5-beta). Try it on a test network before you put players on it.
 
-## Why PumboProx
-
-Every part carries its state: <img src="https://img.shields.io/badge/-available-2ea44f" alt="available"> in the release, <img src="https://img.shields.io/badge/-next%20release-1f6feb" alt="next release"> built and waiting, <img src="https://img.shields.io/badge/-designed-8957e5" alt="designed"> not built yet, <img src="https://img.shields.io/badge/-planned-6e7681" alt="planned"> further out.
-
 ### The network is run from the game
 
 <p align="center">
   <img src="assets/readme/from-the-game.png" alt="From an empty folder to a running network in four commands. In a terminal: ./pumboprox writes the config and shows a one-time code. In the game: /prox claim makes you the operator, /prox download pumpkin fetches a Pumpkin release checked against its SHA256, /prox servers new lobby creates a server, starts it and adds it to the network." width="100%">
 </p>
-<p align="center">
-  <img src="assets/readme/servers.png" alt="/prox servers in the game: lobby and survival, both ready, with the Pumpkin version, port, players, memory and uptime of each">
-</p>
-
-<img src="https://img.shields.io/badge/-available-2ea44f" alt="available"> No shell on the machine and no start scripts. The console takes the same commands.
 
 ### A control panel in the terminal
 
@@ -57,11 +48,6 @@ Every part carries its state: <img src="https://img.shields.io/badge/-available-
 
 <img src="https://img.shields.io/badge/-next%20release-1f6feb" alt="next release"> One run without plugins, with players standing still: [how it was measured](docs/test-results.md#memory-and-cpu-under-load). We publish only our own numbers. `tools/bench.sh` repeats the test on your machine, next to the proxy you run today.
 
-## All of it, by state
-
-<p align="center">
-  <img src="assets/readme/capabilities.png" alt="Available in 0.2.5-beta: servers run from the game, /prox route, the Pumbox, crashed servers restart, plugins in sandboxes, virtual worlds for plugins, PumboBridge inside servers, older clients translated, a config that keeps your comments, no telemetry. Built for the next release: a security review with 21 fixes, a third of the memory, a secret per server, server versions detected, client versions you allow, waiting when logins fail, /health and /ready, config versions. Designed: the terminal control panel, forks and temporary servers, templates from a server, /prox doctor, restarts that return players, servers that sleep, a version change with a way back, new clients on old servers, root with a confirm code, config in TOML. Planned: a stable plugin API, plugins added live, an HTTP API with tokens, a setup wizard and a web panel, more server software, Bedrock players, clients older than 1.20, a server behind NAT, a replay of a player's view, updates without disconnects." width="100%">
-</p>
 
 Every line as a sentence: [Features](docs/features.md). What is open for you to take: [Roadmap](docs/roadmap.md).
 
