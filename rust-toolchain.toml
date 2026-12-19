@@ -3,7 +3,7 @@
 # commit of its own. rust-version in Cargo.toml stays the oldest Rust that
 # builds the proxy (the msrv job in ci.yml).
 [toolchain]
-channel = "1.100.0"
+channel = "1.100.1"
 profile = "minimal"
 components = ["rustfmt", "clippy"]
 targets = ["wasm32-wasip2"]
